@@ -19,5 +19,10 @@ Thumbs.db
 *.log
 logs/
 
-# Seeds / dumps temporários
+# Credenciais
+includes/functions/secrets.php
+
+# Seeds / dumps temporários (schema e migrations são versionados)
 *.sql
+!database/schema.sql
+!database/migrations/*.sql

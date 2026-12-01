@@ -4,9 +4,7 @@
  * GET  /includes/functions/csrf.php → retorna {'token':'<hex>'}
  */
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+require_once __DIR__ . '/config.php';
 
 function csrf_generate(): string {
     if (empty($_SESSION['csrf_token'])) {
@@ -16,7 +14,7 @@ function csrf_generate(): string {
 }
 
 function csrf_validate(): void {
-    $token = $_POST['csrf_token'] ?? '';
+    $token  = $_POST['csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
     $stored = $_SESSION['csrf_token'] ?? '';
 
     if (empty($token) || empty($stored) || !hash_equals($stored, $token)) {
@@ -31,6 +29,7 @@ function csrf_validate(): void {
 if ($_SERVER['REQUEST_METHOD'] === 'GET' &&
     realpath($_SERVER['SCRIPT_FILENAME']) === realpath(__FILE__)) {
     header('Content-Type: application/json');
+    header('Cache-Control: no-store');
     echo json_encode(['token' => csrf_generate()]);
     exit;
 }

@@ -30,8 +30,9 @@ ServerSignature Off
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # ── Bloquear includes/other/ (arquivos include-only) ────
+    # ── Bloquear pastas internas ─────────────────────────────
     RewriteRule ^includes/other/ - [F,L]
+    RewriteRule ^(database|vendor|\.git)(/|$) - [F,L]
 
     # ── Bloquear includes/functions/ EXCETO csrf.php ────────
     #    (csrf.php é endpoint AJAX legítimo)
@@ -53,9 +54,15 @@ ServerSignature Off
 </IfModule>
 
 # ── Bloquear acesso a arquivos sensíveis por nome ───────────
-<FilesMatch "^(config|session|header|sidebar|nav)\.php$">
+<FilesMatch "^(config|secrets|secrets\.example|header|sidebar)\.php$">
     Require all denied
 </FilesMatch>
+<FilesMatch "^(README\.md|composer\.(json|lock)|\.gitignore|.*\.sql)$">
+    Require all denied
+</FilesMatch>
+
+# ── Página padrão ───────────────────────────────────────────
+DirectoryIndex index.php
 
 # ── Ocultar assinatura do servidor ──────────────────────────
 <IfModule mod_php.c>

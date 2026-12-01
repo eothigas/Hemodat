@@ -1,206 +1,277 @@
 <?php
 /**
  * bolsas.php - Actions de gestão de bolsas de sangue.
- * Rota via ?action=entrada | saida | buscar_tipo | buscar_total
+ * Rota via ?action=entrada | saida | descartar_vencidas | buscar_total |
+ *                 vencimento | vencidas | estoque_alerta | historico | estoque_min_get
+ *
+ * Estoque disponível = bolsas com quantidade > 0 e data_validade >= hoje.
+ * Bolsas vencidas não contam no estoque e aparecem como alerta até serem descartadas.
  */
-
-session_start();
 
 require_once __DIR__ . '/../functions/config.php';
 require_once __DIR__ . '/../functions/csrf.php';
 
 header('Content-Type: application/json');
+header('Cache-Control: no-store');
+
+requer_sessao();
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 
 switch ($action) {
-    case 'entrada':         action_entrada();         break;
-    case 'saida':           action_saida();           break;
-    case 'buscar_tipo':     action_buscar_tipo();     break;
-    case 'buscar_total':    action_buscar_total();    break;
-    case 'vencimento':      action_vencimento();      break;
-    case 'estoque_alerta':  action_estoque_alerta();  break;
-    case 'historico':       action_historico();       break;
-    case 'estoque_min_get': action_estoque_min_get(); break;
+    case 'entrada':            action_entrada();            break;
+    case 'saida':              action_saida();              break;
+    case 'descartar_vencidas': action_descartar_vencidas(); break;
+    case 'buscar_total':       action_buscar_total();       break;
+    case 'vencimento':         action_vencimento();         break;
+    case 'vencidas':           action_vencidas();           break;
+    case 'estoque_alerta':     action_estoque_alerta();     break;
+    case 'historico':          action_historico();          break;
+    case 'estoque_min_get':    action_estoque_min_get();    break;
+    case 'relatorio':          action_relatorio();          break;
     default:
-        http_response_code(400);
-        echo json_encode(['status' => 'error', 'message' => 'Ação inválida.']);
+        json_out(['status' => 'error', 'message' => 'Ação inválida.'], 400);
 }
 
-// ─── Helpers de sessão ────────────────────────────────────────────────────────
-
-function requer_sessao(): void {
-    if (!isset($_SESSION['usuario_logado']) || $_SESSION['usuario_logado'] !== true) {
-        http_response_code(401);
-        echo json_encode(['status' => 'error', 'message' => 'Sessão inválida.']);
-        exit;
-    }
-}
-
-// ─── Handlers ────────────────────────────────────────────────────────────────
+// ─── Movimentações ───────────────────────────────────────────────────────────
 
 function action_entrada(): void {
-    requer_sessao();
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-        echo json_encode(['status' => 'error', 'message' => 'Método inválido.']); exit;
-    }
-
+    requer_post();
     csrf_validate();
 
-    $pdo      = db_connect();
     $tipo     = trim($_POST['tipo']     ?? '');
-    $litros   = trim($_POST['litros']   ?? '');
-    $coleta   = trim($_POST['coleta']   ?? '');
-    $validade = trim($_POST['validade'] ?? '');
+    $litros   = (float) str_replace(',', '.', $_POST['litros'] ?? '0');
+    $coleta   = parse_data_br(trim($_POST['coleta']   ?? ''));
+    $validade = parse_data_br(trim($_POST['validade'] ?? ''));
 
-    if (empty($tipo) || empty($litros) || empty($coleta) || empty($validade)) {
-        echo json_encode(['status' => 'error', 'message' => 'Por favor, preencha todos os campos!']); return;
+    if ($tipo === '' || !$litros || empty($_POST['coleta']) || empty($_POST['validade'])) {
+        json_out(['status' => 'error', 'message' => 'Por favor, preencha todos os campos!']);
     }
     if (!in_array($tipo, TIPOS_VALIDOS, true)) {
-        echo json_encode(['status' => 'error', 'message' => 'Tipo sanguíneo inválido.']); return;
+        json_out(['status' => 'error', 'message' => 'Tipo sanguíneo inválido.']);
+    }
+    if ($litros <= 0 || $litros > 1000) {
+        json_out(['status' => 'error', 'message' => 'Quantidade deve ser entre 0,01 e 1000 litros.']);
+    }
+    if (!$coleta || !$validade) {
+        json_out(['status' => 'error', 'message' => 'Data inválida. Use DD/MM/AAAA.']);
+    }
+    $hoje = new DateTime('today');
+    if ($coleta > $hoje) {
+        json_out(['status' => 'error', 'message' => 'Data de coleta não pode ser futura.']);
+    }
+    if ($validade <= $coleta) {
+        json_out(['status' => 'error', 'message' => 'Data de validade deve ser posterior à data de coleta.']);
+    }
+    if ($validade < $hoje) {
+        json_out(['status' => 'error', 'message' => 'Bolsa já vencida não pode entrar no estoque.']);
     }
 
-    $litros = (float) $litros;
-    if ($litros <= 0) {
-        echo json_encode(['status' => 'error', 'message' => 'Quantidade deve ser maior que zero.']); return;
-    }
-
-    $data_coleta   = DateTime::createFromFormat('d/m/Y', $coleta);
-    $data_validade = DateTime::createFromFormat('d/m/Y', $validade);
-
-    if (!$data_coleta || !$data_validade) {
-        echo json_encode(['status' => 'error', 'message' => 'Formato de data inválido. Use DD/MM/AAAA.']); return;
-    }
-    if ($data_validade <= $data_coleta) {
-        echo json_encode(['status' => 'error', 'message' => 'Data de validade deve ser posterior à data de coleta.']); return;
-    }
-
-    $coletaFmt   = $data_coleta->format('Y-m-d');
-    $validadeFmt = $data_validade->format('Y-m-d');
-
-    $pdo->prepare(
-        "INSERT INTO bolsas_sangue (tipo_sanguineo, quantidade, data_coleta, data_validade)
-         VALUES (:tipo, :litros, :coleta, :validade)"
-    )->execute([
-        ':tipo'    => $tipo,
-        ':litros'  => $litros,
-        ':coleta'  => $coletaFmt,
-        ':validade'=> $validadeFmt,
-    ]);
-
-    // Log para histórico (silencioso se tabela não existir ainda)
-    try {
-        $pdo->prepare(
-            "INSERT INTO entradas_log (tipo_sanguineo, quantidade, data_coleta, data_validade)
-             VALUES (:tipo, :litros, :coleta, :validade)"
-        )->execute([
-            ':tipo'    => $tipo,
-            ':litros'  => $litros,
-            ':coleta'  => $coletaFmt,
-            ':validade'=> $validadeFmt,
-        ]);
-    } catch (PDOException $ignored) {}
-
-    echo json_encode(['status' => 'success', 'message' => 'Dados registrados com sucesso!']);
-}
-
-function action_saida(): void {
-    requer_sessao();
-    if (!isset($_SESSION['usuario_email'])) {
-        echo json_encode(['status' => 'error', 'message' => 'Sessão inválida.']); exit;
-    }
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-        echo json_encode(['status' => 'error', 'message' => 'Método inválido.']); exit;
-    }
-
-    csrf_validate();
-
-    $tipo       = trim($_POST['tipo']   ?? '');
-    $quantidade = (float) ($_POST['litros'] ?? 0);
-    $data_saida = trim($_POST['saida']  ?? '');
-
-    if (!$tipo || !$quantidade || !$data_saida) {
-        echo json_encode(['status' => 'error', 'message' => 'Todos os campos são obrigatórios.']); return;
-    }
-    if (!in_array($tipo, TIPOS_VALIDOS, true)) {
-        echo json_encode(['status' => 'error', 'message' => 'Tipo sanguíneo inválido.']); return;
-    }
-    if ($quantidade <= 0) {
-        echo json_encode(['status' => 'error', 'message' => 'Quantidade deve ser maior que zero.']); return;
-    }
-
-    $data_saida_obj = DateTime::createFromFormat('d/m/Y', $data_saida);
-    if (!$data_saida_obj) {
-        echo json_encode(['status' => 'error', 'message' => 'Formato de data inválido. Use DD/MM/AAAA.']); return;
-    }
-    $data_saida_fmt = $data_saida_obj->format('Y-m-d');
-    $data_atual     = date('Y-m-d');
+    $params = [
+        ':tipo'     => $tipo,
+        ':litros'   => round($litros, 2),
+        ':coleta'   => $coleta->format('Y-m-d'),
+        ':validade' => $validade->format('Y-m-d'),
+    ];
 
     $pdo = db_connect();
+    try {
+        $pdo->beginTransaction();
+        $pdo->prepare(
+            "INSERT INTO bolsas_sangue (tipo_sanguineo, quantidade, data_coleta, data_validade)
+             VALUES (:tipo, :litros, :coleta, :validade)"
+        )->execute($params);
+        $pdo->prepare(
+            "INSERT INTO entradas_log (email, tipo_sanguineo, quantidade, data_coleta, data_validade)
+             VALUES (:email, :tipo, :litros, :coleta, :validade)"
+        )->execute($params + [':email' => $_SESSION['usuario_email'] ?? null]);
+        $pdo->commit();
+    } catch (PDOException $e) {
+        $pdo->rollBack();
+        error_log('[Hemodat] entrada: ' . $e->getMessage());
+        json_out(['status' => 'error', 'message' => 'Erro ao registrar entrada.'], 500);
+    }
 
+    json_out(['status' => 'success', 'message' => 'Entrada registrada com sucesso!']);
+}
+
+/**
+ * Saída FIFO: consome das bolsas válidas na data de saída, da que vence primeiro
+ * para a última, até atingir a quantidade pedida.
+ */
+function action_saida(): void {
+    requer_post();
+    csrf_validate();
+
+    $tipo       = trim($_POST['tipo'] ?? '');
+    $quantidade = round((float) str_replace(',', '.', $_POST['litros'] ?? '0'), 2);
+    $saida      = parse_data_br(trim($_POST['saida'] ?? ''));
+
+    if ($tipo === '' || !$quantidade || empty($_POST['saida'])) {
+        json_out(['status' => 'error', 'message' => 'Todos os campos são obrigatórios.']);
+    }
+    if (!in_array($tipo, TIPOS_VALIDOS, true)) {
+        json_out(['status' => 'error', 'message' => 'Tipo sanguíneo inválido.']);
+    }
+    if ($quantidade <= 0) {
+        json_out(['status' => 'error', 'message' => 'Quantidade deve ser maior que zero.']);
+    }
+    if (!$saida) {
+        json_out(['status' => 'error', 'message' => 'Data inválida. Use DD/MM/AAAA.']);
+    }
+    if ($saida < new DateTime('today')) {
+        json_out(['status' => 'error', 'message' => 'Data de saída não pode ser anterior a hoje.']);
+    }
+    $saidaFmt = $saida->format('Y-m-d');
+
+    $pdo = db_connect();
     try {
         $pdo->beginTransaction();
 
         $stmt = $pdo->prepare(
-            "SELECT id, quantidade, data_validade
+            "SELECT id, quantidade
              FROM bolsas_sangue
              WHERE tipo_sanguineo = :tipo
-             ORDER BY data_validade ASC
-             LIMIT 1 FOR UPDATE"
+               AND quantidade > 0
+               AND data_validade >= :saida
+             ORDER BY data_validade ASC, id ASC
+             FOR UPDATE"
         );
-        $stmt->execute([':tipo' => $tipo]);
-        $bolsa = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->execute([':tipo' => $tipo, ':saida' => $saidaFmt]);
+        $bolsas = $stmt->fetchAll();
 
-        if (!$bolsa) {
+        $disponivel = round(array_sum(array_column($bolsas, 'quantidade')), 2);
+        if ($quantidade > $disponivel) {
             $pdo->rollBack();
-            echo json_encode(['status' => 'error', 'message' => 'Tipo sanguíneo não encontrado no estoque.']); return;
+            $fmt = number_format($disponivel, 2, ',', '.');
+            json_out(['status' => 'error', 'message' => "Quantidade indisponível. Estoque válido de {$tipo} em {$saida->format('d/m/Y')}: {$fmt} L."]);
         }
-        if ($quantidade > $bolsa['quantidade']) {
-            $pdo->rollBack();
-            echo json_encode(['status' => 'error', 'message' => "Quantidade indisponível. Estoque atual: {$bolsa['quantidade']} litros."]); return;
-        }
-        if ($data_saida_fmt > $bolsa['data_validade'] || $data_saida_fmt < $data_atual) {
-            $pdo->rollBack();
-            $val = DateTime::createFromFormat('Y-m-d', $bolsa['data_validade'])->format('d/m/Y');
-            echo json_encode(['status' => 'error', 'message' => "Data de saída inválida. Deve ser entre hoje e {$val}."]); return;
+
+        $upd = $pdo->prepare("UPDATE bolsas_sangue SET quantidade = :q WHERE id = :id");
+        $del = $pdo->prepare("DELETE FROM bolsas_sangue WHERE id = :id");
+        $restante = $quantidade;
+        foreach ($bolsas as $b) {
+            if ($restante <= 0) break;
+            $q = (float) $b['quantidade'];
+            if ($q <= $restante + 0.001) {
+                $del->execute([':id' => $b['id']]);
+                $restante = round($restante - $q, 2);
+            } else {
+                $upd->execute([':q' => round($q - $restante, 2), ':id' => $b['id']]);
+                $restante = 0;
+            }
         }
 
         $pdo->prepare(
-            "INSERT INTO saida_bolsas_sangue (email, tipo_sanguineo, quantidade, data_saida)
-             VALUES (:email, :tipo, :qtd, :saida)"
+            "INSERT INTO saida_bolsas_sangue (email, tipo_sanguineo, quantidade, data_saida, motivo)
+             VALUES (:email, :tipo, :qtd, :saida, 'uso')"
         )->execute([
             ':email' => $_SESSION['usuario_email'],
             ':tipo'  => $tipo,
             ':qtd'   => $quantidade,
-            ':saida' => $data_saida_fmt,
+            ':saida' => $saidaFmt,
         ]);
 
-        $nova = $bolsa['quantidade'] - $quantidade;
-        if ($nova <= 0) {
-            $pdo->prepare("DELETE FROM bolsas_sangue WHERE id = :id")->execute([':id' => $bolsa['id']]);
-        } else {
-            $pdo->prepare("UPDATE bolsas_sangue SET quantidade = :qtd WHERE id = :id")
-                ->execute([':qtd' => $nova, ':id' => $bolsa['id']]);
-        }
-
         $pdo->commit();
-        echo json_encode(['status' => 'success', 'message' => 'Registro de saída realizado com sucesso!']);
-
     } catch (PDOException $e) {
-        $pdo->rollBack();
-        echo json_encode(['status' => 'error', 'message' => 'Erro ao registrar saída: ' . $e->getMessage()]);
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        error_log('[Hemodat] saida: ' . $e->getMessage());
+        json_out(['status' => 'error', 'message' => 'Erro ao registrar saída.'], 500);
     }
+
+    json_out(['status' => 'success', 'message' => 'Saída registrada com sucesso!']);
 }
 
-// ─── Novos handlers P2 ───────────────────────────────────────────────────────
+/**
+ * Remove do estoque todas as bolsas vencidas, registrando cada tipo como saída por descarte.
+ */
+function action_descartar_vencidas(): void {
+    requer_post();
+    csrf_validate();
+
+    $pdo = db_connect();
+    try {
+        $pdo->beginTransaction();
+        $rows = $pdo->query(
+            "SELECT tipo_sanguineo, SUM(quantidade) AS quantidade
+             FROM bolsas_sangue
+             WHERE quantidade > 0 AND data_validade < CURDATE()
+             GROUP BY tipo_sanguineo"
+        )->fetchAll();
+
+        if (!$rows) {
+            $pdo->rollBack();
+            json_out(['status' => 'success', 'message' => 'Nenhuma bolsa vencida para descartar.']);
+        }
+
+        $ins = $pdo->prepare(
+            "INSERT INTO saida_bolsas_sangue (email, tipo_sanguineo, quantidade, data_saida, motivo)
+             VALUES (:email, :tipo, :qtd, CURDATE(), 'descarte')"
+        );
+        foreach ($rows as $r) {
+            $ins->execute([
+                ':email' => $_SESSION['usuario_email'],
+                ':tipo'  => $r['tipo_sanguineo'],
+                ':qtd'   => $r['quantidade'],
+            ]);
+        }
+        $pdo->exec("DELETE FROM bolsas_sangue WHERE data_validade < CURDATE()");
+        $pdo->commit();
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        error_log('[Hemodat] descarte: ' . $e->getMessage());
+        json_out(['status' => 'error', 'message' => 'Erro ao descartar bolsas.'], 500);
+    }
+
+    $total = number_format(array_sum(array_column($rows, 'quantidade')), 2, ',', '.');
+    json_out(['status' => 'success', 'message' => "{$total} L de bolsas vencidas descartados."]);
+}
+
+// ─── Consultas ───────────────────────────────────────────────────────────────
 
 /**
- * Retorna bolsas que vencem em até DIAS_ALERTA_VENCIMENTO dias.
+ * Estoque disponível por tipo (opcionalmente filtrado por tipo e período de coleta).
  */
+function action_buscar_total(): void {
+    $tipo     = trim($_GET['tipo']     ?? '');
+    $data_ini = trim($_GET['data_ini'] ?? '');
+    $data_fim = trim($_GET['data_fim'] ?? '');
+
+    $conditions = ['quantidade > 0', 'data_validade >= CURDATE()'];
+    $params     = [];
+
+    if ($tipo !== '' && in_array($tipo, TIPOS_VALIDOS, true)) {
+        $conditions[]    = 'tipo_sanguineo = :tipo';
+        $params[':tipo'] = $tipo;
+    }
+    if ($data_ini !== '' && DateTime::createFromFormat('!Y-m-d', $data_ini)) {
+        $conditions[]        = 'data_coleta >= :data_ini';
+        $params[':data_ini'] = $data_ini;
+    }
+    if ($data_fim !== '' && DateTime::createFromFormat('!Y-m-d', $data_fim)) {
+        $conditions[]        = 'data_coleta <= :data_fim';
+        $params[':data_fim'] = $data_fim;
+    }
+
+    $stmt = db_connect()->prepare(
+        "SELECT tipo_sanguineo, SUM(quantidade) AS quantidade
+         FROM bolsas_sangue
+         WHERE " . implode(' AND ', $conditions) . "
+         GROUP BY tipo_sanguineo
+         ORDER BY FIELD(tipo_sanguineo, 'A+','A-','B+','B-','AB+','AB-','O+','O-')"
+    );
+    $stmt->execute($params);
+    $bolsas = $stmt->fetchAll();
+
+    json_out([
+        'tipos_sanguineos' => array_column($bolsas, 'tipo_sanguineo'),
+        'quantidades'      => array_map('floatval', array_column($bolsas, 'quantidade')),
+    ]);
+}
+
+/** Bolsas que vencem em até DIAS_ALERTA_VENCIMENTO dias (agrupadas por tipo). */
 function action_vencimento(): void {
-    $pdo  = db_connect();
-    $dias = DIAS_ALERTA_VENCIMENTO;
-    $stmt = $pdo->prepare(
+    $stmt = db_connect()->prepare(
         "SELECT tipo_sanguineo,
                 SUM(quantidade)    AS quantidade,
                 MIN(data_validade) AS data_validade
@@ -210,42 +281,47 @@ function action_vencimento(): void {
          GROUP BY tipo_sanguineo
          ORDER BY data_validade ASC"
     );
-    $stmt->execute([':dias' => $dias]);
-    echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
+    $stmt->bindValue(':dias', DIAS_ALERTA_VENCIMENTO, PDO::PARAM_INT);
+    $stmt->execute();
+    json_out($stmt->fetchAll());
 }
 
-/**
- * Retorna tipos cujo estoque total está abaixo do mínimo configurado.
- */
-function action_estoque_alerta(): void {
-    $pdo = db_connect();
+/** Bolsas já vencidas e ainda no estoque (agrupadas por tipo). */
+function action_vencidas(): void {
+    $rows = db_connect()->query(
+        "SELECT tipo_sanguineo,
+                SUM(quantidade)    AS quantidade,
+                MIN(data_validade) AS data_validade
+         FROM bolsas_sangue
+         WHERE quantidade > 0 AND data_validade < CURDATE()
+         GROUP BY tipo_sanguineo
+         ORDER BY data_validade ASC"
+    )->fetchAll();
+    json_out($rows);
+}
 
-    // Minimums (fallback 2.0 se tabela não existir)
-    try {
-        $mins = $pdo->query("SELECT tipo_sanguineo, minimo_litros FROM estoque_minimo")
-                    ->fetchAll(PDO::FETCH_KEY_PAIR);
-    } catch (PDOException $e) {
-        $mins = array_fill_keys(TIPOS_VALIDOS, 2.0);
-    }
+/** Tipos cujo estoque disponível está abaixo do mínimo configurado. */
+function action_estoque_alerta(): void {
+    $pdo  = db_connect();
+    $mins = $pdo->query("SELECT tipo_sanguineo, minimo_litros FROM estoque_minimo")
+                ->fetchAll(PDO::FETCH_KEY_PAIR);
 
     $estoques = $pdo->query(
         "SELECT tipo_sanguineo, SUM(quantidade) AS total
-         FROM bolsas_sangue WHERE quantidade > 0
+         FROM bolsas_sangue
+         WHERE quantidade > 0 AND data_validade >= CURDATE()
          GROUP BY tipo_sanguineo"
     )->fetchAll(PDO::FETCH_KEY_PAIR);
 
     $alertas = [];
-    foreach ($mins as $tipo => $min) {
+    foreach (TIPOS_VALIDOS as $tipo) {
+        $min   = (float) ($mins[$tipo] ?? 0);
         $atual = (float) ($estoques[$tipo] ?? 0);
-        if ($atual < (float) $min) {
-            $alertas[] = [
-                'tipo'    => $tipo,
-                'atual'   => round($atual, 2),
-                'minimo'  => round((float) $min, 2),
-            ];
+        if ($min > 0 && $atual < $min) {
+            $alertas[] = ['tipo' => $tipo, 'atual' => round($atual, 2), 'minimo' => round($min, 2)];
         }
     }
-    echo json_encode($alertas);
+    json_out($alertas);
 }
 
 /**
@@ -253,161 +329,168 @@ function action_estoque_alerta(): void {
  * GET params: page, tipo, operacao (entrada|saida|'')
  */
 function action_historico(): void {
-    requer_sessao();
     $pdo    = db_connect();
-    $page   = max(1, (int) ($_GET['page']     ?? 1));
+    $page   = max(1, (int) ($_GET['page'] ?? 1));
     $limit  = 15;
     $offset = ($page - 1) * $limit;
     $tipo   = trim($_GET['tipo']     ?? '');
     $oper   = trim($_GET['operacao'] ?? '');
 
-    if ($tipo && !in_array($tipo, TIPOS_VALIDOS, true)) $tipo = '';
-    if (!in_array($oper, ['entrada', 'saida', ''], true)) $oper = '';
+    if (!in_array($tipo, TIPOS_VALIDOS, true)) $tipo = '';
+    if (!in_array($oper, ['entrada', 'saida'], true)) $oper = '';
 
-    // Filtro de tipo como SQL literal (validado contra whitelist)
-    $tipo_sql_e = $tipo ? ("AND tipo_sanguineo = " . $pdo->quote($tipo)) : '';
-    $tipo_sql_s = $tipo ? ("AND tipo_sanguineo = " . $pdo->quote($tipo)) : '';
+    $filtroTipo = $tipo ? 'AND tipo_sanguineo = :tipo' : '';
+    $parts      = [];
 
-    $parts = [];
     if ($oper !== 'saida') {
-        $parts[] = "SELECT 'Entrada'        AS operacao,
+        $parts[] = "SELECT 'Entrada'   AS operacao,
                            tipo_sanguineo,
                            quantidade,
-                           data_coleta       AS data_evento,
-                           NULL              AS responsavel,
+                           data_coleta AS data_evento,
+                           email       AS responsavel,
                            criado_em
                     FROM entradas_log
-                    WHERE 1=1 $tipo_sql_e";
+                    WHERE 1=1 $filtroTipo";
     }
     if ($oper !== 'entrada') {
-        $parts[] = "SELECT 'Saída'           AS operacao,
+        $tipoS   = $tipo ? 'AND tipo_sanguineo = :tipo2' : '';
+        $parts[] = "SELECT IF(motivo = 'descarte', 'Descarte', 'Saída') AS operacao,
                            tipo_sanguineo,
                            quantidade,
-                           data_saida        AS data_evento,
-                           email             AS responsavel,
-                           NULL              AS criado_em
+                           data_saida  AS data_evento,
+                           email       AS responsavel,
+                           criado_em
                     FROM saida_bolsas_sangue
-                    WHERE 1=1 $tipo_sql_s";
+                    WHERE 1=1 $tipoS";
     }
 
-    if (empty($parts)) {
-        echo json_encode(['rows' => [], 'total' => 0, 'page' => 1, 'pages' => 0]);
-        return;
+    $union  = implode(' UNION ALL ', $parts);
+    $params = [];
+    if ($tipo) {
+        if ($oper !== 'saida')   $params[':tipo']  = $tipo;
+        if ($oper !== 'entrada') $params[':tipo2'] = $tipo;
     }
 
-    $union = implode(' UNION ALL ', $parts);
+    $stmt = $pdo->prepare(
+        "SELECT * FROM ($union) t
+         ORDER BY criado_em DESC, data_evento DESC
+         LIMIT $limit OFFSET $offset"
+    );
+    $stmt->execute($params);
+    $rows = $stmt->fetchAll();
 
-    try {
-        $stmt = $pdo->prepare(
-            "SELECT * FROM ($union) t
-             ORDER BY COALESCE(criado_em, data_evento) DESC, data_evento DESC
-             LIMIT :lim OFFSET :off"
-        );
-        $stmt->bindValue(':lim', $limit,  PDO::PARAM_INT);
-        $stmt->bindValue(':off', $offset, PDO::PARAM_INT);
-        $stmt->execute();
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $cnt = $pdo->prepare("SELECT COUNT(*) FROM ($union) t");
+    $cnt->execute($params);
+    $total = (int) $cnt->fetchColumn();
 
-        $total = (int) $pdo->query("SELECT COUNT(*) FROM ($union) t")->fetchColumn();
+    json_out([
+        'rows'  => $rows,
+        'total' => $total,
+        'page'  => $page,
+        'pages' => (int) ceil($total / $limit),
+        'limit' => $limit,
+    ]);
+}
 
-        echo json_encode([
-            'rows'  => $rows,
-            'total' => $total,
-            'page'  => $page,
-            'pages' => (int) ceil($total / $limit),
-        ]);
-
-    } catch (PDOException $e) {
-        // entradas_log ainda não existe - mostrar só saídas
-        $w    = $tipo ? ("AND tipo_sanguineo = " . $pdo->quote($tipo)) : '';
-        $stmt = $pdo->prepare(
-            "SELECT 'Saída' AS operacao, tipo_sanguineo, quantidade,
-                    data_saida AS data_evento, email AS responsavel
-             FROM saida_bolsas_sangue WHERE 1=1 $w
-             ORDER BY data_saida DESC
-             LIMIT :lim OFFSET :off"
-        );
-        $stmt->bindValue(':lim', $limit,  PDO::PARAM_INT);
-        $stmt->bindValue(':off', $offset, PDO::PARAM_INT);
-        $stmt->execute();
-        $rows  = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        $total = (int) $pdo->query("SELECT COUNT(*) FROM saida_bolsas_sangue WHERE 1=1 $w")->fetchColumn();
-
-        echo json_encode([
-            'rows'  => $rows,
-            'total' => $total,
-            'page'  => $page,
-            'pages' => (int) ceil($total / $limit),
-        ]);
-    }
+/** Configurações de estoque mínimo (todos os tipos, com default 0). */
+function action_estoque_min_get(): void {
+    $mins = db_connect()->query("SELECT tipo_sanguineo, minimo_litros FROM estoque_minimo")
+                        ->fetchAll(PDO::FETCH_KEY_PAIR);
+    $rows = array_map(
+        fn($t) => ['tipo_sanguineo' => $t, 'minimo_litros' => (float) ($mins[$t] ?? 0)],
+        TIPOS_VALIDOS
+    );
+    json_out($rows);
 }
 
 /**
- * Retorna configurações de estoque mínimo (admin).
+ * Dados completos para o relatório PDF.
+ * GET: tipo, data_ini, data_fim (Y-m-d). Datas filtram coleta (estoque) e o período
+ * das movimentações; sem datas, movimentações = últimos 30 dias.
  */
-function action_estoque_min_get(): void {
-    requer_sessao();
-    $pdo = db_connect();
-    try {
-        $rows = $pdo->query("SELECT tipo_sanguineo, minimo_litros FROM estoque_minimo ORDER BY tipo_sanguineo")
-                    ->fetchAll(PDO::FETCH_ASSOC);
-    } catch (PDOException $e) {
-        $rows = array_map(fn($t) => ['tipo_sanguineo' => $t, 'minimo_litros' => '2.00'], TIPOS_VALIDOS);
-    }
-    echo json_encode($rows);
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-
-function action_buscar_tipo(): void {
+function action_relatorio(): void {
     $pdo  = db_connect();
-    $stmt = $pdo->prepare(
-        "SELECT DISTINCT tipo_sanguineo FROM bolsas_sangue WHERE quantidade > 0 ORDER BY tipo_sanguineo"
+    $tipo = trim($_GET['tipo'] ?? '');
+    if (!in_array($tipo, TIPOS_VALIDOS, true)) $tipo = '';
+    $ini  = trim($_GET['data_ini'] ?? '');
+    $fim  = trim($_GET['data_fim'] ?? '');
+    if ($ini !== '' && !DateTime::createFromFormat('!Y-m-d', $ini)) $ini = '';
+    if ($fim !== '' && !DateTime::createFromFormat('!Y-m-d', $fim)) $fim = '';
+
+    $tipos = $tipo ? [$tipo] : TIPOS_VALIDOS;
+    $in    = implode(',', array_fill(0, count($tipos), '?'));
+
+    // ── Estoque disponível por tipo ──────────────────────────
+    $cond = ["quantidade > 0", "data_validade >= CURDATE()", "tipo_sanguineo IN ($in)"];
+    $par  = $tipos;
+    if ($ini) { $cond[] = 'data_coleta >= ?'; $par[] = $ini; }
+    if ($fim) { $cond[] = 'data_coleta <= ?'; $par[] = $fim; }
+    $st = $pdo->prepare(
+        "SELECT tipo_sanguineo, SUM(quantidade) AS litros, COUNT(*) AS bolsas, MIN(data_validade) AS proxima_validade
+         FROM bolsas_sangue WHERE " . implode(' AND ', $cond) . " GROUP BY tipo_sanguineo"
     );
-    $stmt->execute();
-    echo json_encode($stmt->fetchAll(PDO::FETCH_COLUMN));
-}
+    $st->execute($par);
+    $est  = [];
+    foreach ($st->fetchAll() as $r) $est[$r['tipo_sanguineo']] = $r;
+    $mins = $pdo->query("SELECT tipo_sanguineo, minimo_litros FROM estoque_minimo")->fetchAll(PDO::FETCH_KEY_PAIR);
 
-function action_buscar_total(): void {
-    $pdo      = db_connect();
-    $tipo     = trim($_GET['tipo']     ?? '');
-    $data_ini = trim($_GET['data_ini'] ?? '');
-    $data_fim = trim($_GET['data_fim'] ?? '');
-
-    // Validações
-    if ($tipo && !in_array($tipo, TIPOS_VALIDOS, true)) $tipo = '';
-    $data_ini_obj = $data_ini ? DateTime::createFromFormat('Y-m-d', $data_ini) : null;
-    $data_fim_obj = $data_fim ? DateTime::createFromFormat('Y-m-d', $data_fim) : null;
-    if (!$data_ini_obj) $data_ini = '';
-    if (!$data_fim_obj) $data_fim = '';
-
-    $conditions = ['quantidade > 0'];
-    $params     = [];
-
-    if ($tipo) {
-        $conditions[] = 'tipo_sanguineo = :tipo';
-        $params[':tipo'] = $tipo;
-    }
-    if ($data_ini) {
-        $conditions[] = 'data_coleta >= :data_ini';
-        $params[':data_ini'] = $data_ini;
-    }
-    if ($data_fim) {
-        $conditions[] = 'data_coleta <= :data_fim';
-        $params[':data_fim'] = $data_fim;
+    $estoque = [];
+    foreach ($tipos as $t) {
+        $litros = (float) ($est[$t]['litros'] ?? 0);
+        $min    = (float) ($mins[$t] ?? 0);
+        $estoque[] = [
+            'tipo'             => $t,
+            'litros'           => round($litros, 2),
+            'bolsas'           => (int) ($est[$t]['bolsas'] ?? 0),
+            'minimo'           => round($min, 2),
+            'proxima_validade' => $est[$t]['proxima_validade'] ?? null,
+            'status'           => $litros <= 0 ? 'zerado' : ($min > 0 && $litros < $min ? 'baixo' : 'ok'),
+        ];
     }
 
-    $where = 'WHERE ' . implode(' AND ', $conditions);
-    $stmt  = $pdo->prepare(
-        "SELECT tipo_sanguineo, SUM(quantidade) AS quantidade
-         FROM bolsas_sangue $where
-         GROUP BY tipo_sanguineo ORDER BY tipo_sanguineo"
+    // ── Período das movimentações ────────────────────────────
+    $pIni = $ini ?: (new DateTime('-30 days'))->format('Y-m-d');
+    $pFim = $fim ?: date('Y-m-d');
+
+    $mov = array_fill_keys($tipos, ['entradas' => 0.0, 'saidas' => 0.0, 'descartes' => 0.0]);
+    $st = $pdo->prepare(
+        "SELECT tipo_sanguineo, SUM(quantidade) FROM entradas_log
+         WHERE DATE(criado_em) BETWEEN ? AND ? AND tipo_sanguineo IN ($in) GROUP BY tipo_sanguineo"
     );
-    $stmt->execute($params);
-    $bolsas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $st->execute(array_merge([$pIni, $pFim], $tipos));
+    foreach ($st->fetchAll(PDO::FETCH_KEY_PAIR) as $t => $q) $mov[$t]['entradas'] = round((float) $q, 2);
 
-    echo json_encode([
-        'tipos_sanguineos' => array_column($bolsas, 'tipo_sanguineo'),
-        'quantidades'      => array_column($bolsas, 'quantidade'),
+    $st = $pdo->prepare(
+        "SELECT tipo_sanguineo, motivo, SUM(quantidade) AS q FROM saida_bolsas_sangue
+         WHERE data_saida BETWEEN ? AND ? AND tipo_sanguineo IN ($in) GROUP BY tipo_sanguineo, motivo"
+    );
+    $st->execute(array_merge([$pIni, $pFim], $tipos));
+    foreach ($st->fetchAll() as $r) {
+        $mov[$r['tipo_sanguineo']][$r['motivo'] === 'descarte' ? 'descartes' : 'saidas'] = round((float) $r['q'], 2);
+    }
+    $movimentos = [];
+    foreach ($mov as $t => $m) $movimentos[] = ['tipo' => $t] + $m;
+
+    // ── Bolsas vencendo / vencidas ───────────────────────────
+    $st = $pdo->prepare(
+        "SELECT tipo_sanguineo, quantidade, data_coleta, data_validade,
+                DATEDIFF(data_validade, CURDATE()) AS dias
+         FROM bolsas_sangue
+         WHERE quantidade > 0 AND tipo_sanguineo IN ($in)
+           AND data_validade <= DATE_ADD(CURDATE(), INTERVAL ? DAY)
+         ORDER BY data_validade ASC, tipo_sanguineo"
+    );
+    $st->execute(array_merge($tipos, [DIAS_ALERTA_VENCIMENTO]));
+    $validade = $st->fetchAll();
+
+    json_out([
+        'gerado_em'  => date('Y-m-d H:i:s'),
+        'usuario'    => $_SESSION['usuario_nome'] ?? '',
+        'filtros'    => ['tipo' => $tipo, 'data_ini' => $ini, 'data_fim' => $fim],
+        'periodo'    => ['ini' => $pIni, 'fim' => $pFim],
+        'dias_alerta'=> DIAS_ALERTA_VENCIMENTO,
+        'estoque'    => $estoque,
+        'movimentos' => $movimentos,
+        'validade'   => $validade,
     ]);
 }
