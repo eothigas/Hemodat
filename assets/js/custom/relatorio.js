@@ -1,8 +1,7 @@
-// relatorio.js - Gráfico de barras com filtros + exportação PDF
+// relatorio.js - Gráfico de estoque por tipo com filtros + exportação PDF
 
-let chart = null;
-const canvas   = document.getElementById('graficoBar');
-const semDados = document.getElementById('sem-dados');
+const graficoEl = document.getElementById('grafico-relatorio');
+const semDados  = document.getElementById('sem-dados');
 
 function filtros() {
     return {
@@ -30,51 +29,24 @@ async function carregarGrafico() {
         const qtds  = (data.quantidades ?? []).map(Number);
 
         if (tipos.length === 0) {
-            canvas.classList.add('d-none');
+            graficoEl.classList.add('d-none');
             semDados.classList.remove('d-none');
-            chart?.destroy(); chart = null;
             return;
         }
 
-        canvas.classList.remove('d-none');
+        graficoEl.classList.remove('d-none');
         semDados.classList.add('d-none');
-        const cores = qtds.map(v => v < 1 ? 'rgba(245,158,11,.8)' : 'rgba(220,38,38,.8)');
-
-        if (chart) {
-            chart.data.labels = tipos;
-            chart.data.datasets[0].data = qtds;
-            chart.data.datasets[0].backgroundColor = cores;
-            chart.update();
-            return;
-        }
-
-        chartTheme();
-        chart = new Chart(canvas.getContext('2d'), {
-            type: 'bar',
-            data: {
-                labels: tipos,
-                datasets: [{ label: 'Estoque (litros)', data: qtds, backgroundColor: cores, borderRadius: 6, borderSkipped: false }],
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: { display: false },
-                    tooltip: { callbacks: { label: ctx => ' ' + fmtLitros(ctx.parsed.y) } },
-                },
-                scales: {
-                    x: { grid: { display: false }, ticks: { font: { family: 'Inter', size: 12, weight: '600' } } },
-                    y: { beginAtZero: true, grid: { color: Chart.defaults.borderColor },
-                         ticks: { font: { family: 'Inter', size: 11 }, callback: v => v + ' L' } },
-                },
-            },
-        });
+        graficoEl.innerHTML = HemoCharts.hbar(
+            tipos.map((t, i) => ({ label: escHtml(t), value: qtds[i] || 0 })),
+            { height: 320 }
+        );
     } catch (err) {
         showToast('Erro ao carregar dados do relatório.', 'error');
         console.error(err);
     }
 }
 
+// ── Filtros ──────────────────────────────────────────────────
 ['filtro-tipo', 'filtro-ini', 'filtro-fim'].forEach(id =>
     document.getElementById(id).addEventListener('change', carregarGrafico));
 
@@ -88,13 +60,14 @@ document.getElementById('limpar-filtros').addEventListener('click', () => {
 // ── Exportação PDF (layout em relatorio_pdf.js) ──────────────
 document.getElementById('export').addEventListener('click', async (e) => {
     const btn = e.currentTarget;
-    if (!window.jspdf || !window.jspdf.jsPDF.API.autoTable || typeof gerarRelatorioPDF !== 'function') {
+    if (!window.jspdf || !window.jspdf.jsPDF.API.autoTable || typeof Chart === 'undefined'
+        || typeof gerarRelatorioPDF !== 'function') {
         showToast('Gerador de PDF ainda carregando. Tente novamente.', 'error');
         return;
     }
     const orig = btn.innerHTML;
     btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+    btn.textContent = 'Gerando…';
     try {
         await gerarRelatorioPDF(filtros());
         showToast('Relatório gerado.', 'success');
@@ -107,8 +80,5 @@ document.getElementById('export').addEventListener('click', async (e) => {
     }
 });
 
-// ── Carga inicial (aguarda Chart.js com defer) ───────────────
-(function waitAndLoad() {
-    if (typeof Chart !== 'undefined') { carregarGrafico(); return; }
-    setTimeout(waitAndLoad, 60);
-})();
+// ── Carga inicial ─────────────────────────────────────────────
+carregarGrafico();

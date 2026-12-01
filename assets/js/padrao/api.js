@@ -85,8 +85,8 @@
     function aplicar() {
         if (typeof Chart === 'undefined') return;
         const css = getComputedStyle(document.documentElement);
-        Chart.defaults.color       = css.getPropertyValue('--hemo-text-3').trim() || '#64748B';
-        Chart.defaults.borderColor = css.getPropertyValue('--hemo-border').trim() || '#E2E8F0';
+        Chart.defaults.color       = css.getPropertyValue('--text-3').trim() || '#64748B';
+        Chart.defaults.borderColor = css.getPropertyValue('--border').trim() || '#E2E8F0';
         Object.values(Chart.instances || {}).forEach(c => {
             const g = c.options.scales?.y?.grid;
             if (g) g.color = Chart.defaults.borderColor;

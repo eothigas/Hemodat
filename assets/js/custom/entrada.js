@@ -8,7 +8,7 @@ async function carregarEstoque() {
         const qtds  = raw.quantidades      ?? [];
 
         if (tipos.length === 0) {
-            wrap.innerHTML = '<p class="text-muted small mb-0">Sem estoque disponível.</p>';
+            wrap.innerHTML = '<p class="small muted">Sem estoque disponível.</p>';
             return;
         }
 
@@ -26,7 +26,7 @@ async function carregarEstoque() {
 
         wrap.innerHTML = `<ul class="estoque-list">${items}</ul>`;
     } catch {
-        wrap.innerHTML = '<p class="text-muted small mb-0">Erro ao carregar estoque.</p>';
+        wrap.innerHTML = '<p class="small muted">Erro ao carregar estoque.</p>';
     }
 }
 

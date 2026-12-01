@@ -40,7 +40,7 @@
         btn.disabled = loading;
         btn.dataset.origText = btn.dataset.origText ?? btn.innerHTML;
         btn.innerHTML = loading
-            ? '<span class="spinner-border spinner-border-sm me-1"></span> Aguarde…'
+            ? 'Aguarde…'
             : btn.dataset.origText;
     }
 
@@ -174,13 +174,16 @@
     });
 
     // ── Toggle ver/ocultar senha ──────────────────────────────────────────────
+    const SVG_EYE     = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+    const SVG_EYE_OFF = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A11 11 0 0 1 12 5c7 0 10 7 10 7a13 13 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13 13 0 0 0 2 12s3 7 10 7a9 9 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
+
     document.querySelectorAll('.pwd-toggle').forEach(btn => {
         btn.addEventListener('click', () => {
             const input = document.getElementById(btn.dataset.target);
             if (!input) return;
             const show = input.type === 'password';
             input.type = show ? 'text' : 'password';
-            btn.querySelector('i').className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+            btn.innerHTML = show ? SVG_EYE_OFF : SVG_EYE;
         });
     });
 

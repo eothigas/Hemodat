@@ -8,36 +8,36 @@ async function carregarUsuarios() {
         const users = await api.get('auth', { action: 'listar_usuarios' });
 
         if (!Array.isArray(users) || users.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-3">Nenhum usuário encontrado.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="4" class="text-center small muted" style="padding:24px;">Nenhum usuário encontrado.</td></tr>';
             return;
         }
 
         tbody.innerHTML = users.map(u => {
-            const isAdmin  = u.role === 'admin';
-            const badge    = isAdmin
-                ? '<span class="badge bg-danger-subtle text-danger-emphasis">Admin</span>'
-                : '<span class="badge bg-secondary-subtle text-secondary-emphasis">Operador</span>';
+            const isAdmin = u.role === 'admin';
+            const badge   = isAdmin
+                ? '<span class="badge badge-brand">Admin</span>'
+                : '<span class="badge badge-gray">Operador</span>';
             const acoes = u.voce
-                ? '<span class="text-muted small">Você</span>'
-                : `<button type="button" class="btn ${isAdmin ? 'btn-outline-secondary' : 'btn-outline-success'} btn-sm btn-role"
-                           data-id="${u.id}" data-role="${isAdmin ? 'operador' : 'admin'}">
+                ? '<span class="small muted">Você</span>'
+                : `<button type="button" class="btn ${isAdmin ? 'btn-ghost' : 'btn-secondary'} btn-sm btn-role"
+                           data-id="${Number(u.id)}" data-role="${isAdmin ? 'operador' : 'admin'}">
                        ${isAdmin ? 'Rebaixar' : 'Promover'}
                    </button>
-                   <button type="button" class="btn btn-outline-danger btn-sm btn-remover ms-1"
-                           data-id="${u.id}" data-nome="${escHtml(u.nome)}" title="Remover usuário" aria-label="Remover ${escHtml(u.nome)}">
-                       <i class="bi bi-trash3"></i>
+                   <button type="button" class="btn btn-ghost btn-sm btn-remover"
+                           data-id="${Number(u.id)}" title="Remover usuário" aria-label="Remover ${escHtml(u.nome)}">
+                       Remover
                    </button>`;
 
             return `<tr>
-                <td><strong>${escHtml(u.nome)}</strong></td>
-                <td class="text-muted small">${escHtml(u.email)}</td>
+                <td style="font-weight:600;">${escHtml(u.nome)}</td>
+                <td class="small muted">${escHtml(u.email)}</td>
                 <td>${badge}</td>
-                <td class="text-end text-nowrap">${acoes}</td>
+                <td style="text-align:right; white-space:nowrap;">${acoes}</td>
             </tr>`;
         }).join('');
 
     } catch (e) {
-        tbody.innerHTML = '<tr><td colspan="4" class="text-danger text-center py-3">Erro ao carregar usuários.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="4" class="text-center small" style="padding:24px; color:var(--brand-700);">Erro ao carregar usuários.</td></tr>';
     }
 }
 
@@ -55,11 +55,11 @@ document.getElementById('usuarios-body').addEventListener('click', async (e) => 
         // Confirmação em 2 cliques (sem dialog bloqueante)
         if (remBtn.dataset.confirm !== '1') {
             remBtn.dataset.confirm = '1';
-            remBtn.innerHTML = 'Confirmar?';
+            remBtn.textContent = 'Confirmar?';
             setTimeout(() => {
                 if (!remBtn.isConnected || remBtn.disabled) return;
                 remBtn.dataset.confirm = '';
-                remBtn.innerHTML = '<i class="bi bi-trash3"></i>';
+                remBtn.textContent = 'Remover';
             }, 4000);
             return;
         }
@@ -105,23 +105,21 @@ async function carregarEstoqueMin() {
         const rows = await api.get('bolsas', { action: 'estoque_min_get' });
 
         campos.innerHTML = rows.map(r => {
-            const id = 'min-' + r.tipo_sanguineo.replace('+', 'p').replace('-', 'n');
-            return `<div class="col-6 col-md-3">
-                <label class="form-label fw-semibold small mb-1" for="${id}">
-                    <i class="bi bi-droplet-fill me-1" style="color:var(--hemo-red-fg);"></i>${escHtml(r.tipo_sanguineo)}
-                </label>
-                <div class="input-group input-group-sm">
-                    <input type="number" step="0.01" min="0" id="${id}"
-                           name="minimos[${escHtml(r.tipo_sanguineo)}]"
+            const tipo = escHtml(r.tipo_sanguineo);
+            return `<label class="field">
+                <span class="field-lbl"><span class="bt" style="margin-right:6px;">${tipo}</span></span>
+                <span class="input-wrap">
+                    <input type="number" step="0.01" min="0"
+                           name="minimos[${tipo}]"
                            value="${(parseFloat(r.minimo_litros) || 0).toFixed(2)}"
-                           class="form-control">
-                    <span class="input-group-text">L</span>
-                </div>
-            </div>`;
+                           aria-label="Estoque mínimo ${tipo} em litros">
+                    <span class="input-ic right" style="pointer-events:none;">L</span>
+                </span>
+            </label>`;
         }).join('');
 
     } catch (e) {
-        campos.innerHTML = '<div class="col-12 text-danger">Erro ao carregar configurações.</div>';
+        campos.innerHTML = '<div class="small" style="color:var(--brand-700);">Erro ao carregar configurações.</div>';
     }
 }
 
@@ -137,6 +135,21 @@ document.getElementById('form-estoque-min').addEventListener('submit', async (e)
     } finally {
         btn.disabled = false;
     }
+});
+
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+
+document.querySelectorAll('#admin-tabs .tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+        document.querySelectorAll('#admin-tabs .tab').forEach(t => {
+            t.classList.remove('active');
+            t.setAttribute('aria-selected', 'false');
+        });
+        tab.classList.add('active');
+        tab.setAttribute('aria-selected', 'true');
+        document.querySelectorAll('[data-panel]').forEach(p => p.classList.add('d-none'));
+        document.getElementById('tab-' + tab.dataset.tab).classList.remove('d-none');
+    });
 });
 
 // ── Carga inicial ─────────────────────────────────────────────────────────────

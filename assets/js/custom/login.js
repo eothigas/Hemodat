@@ -6,15 +6,18 @@
     const erro  = document.getElementById('login-erro');
     const senha = document.getElementById('senha');
     const caps  = document.getElementById('caps-aviso');
-    const box   = document.querySelector('.login-box');
+    const label = btn.querySelector('.login-submit-label');
 
     api.csrf(); // pré-carrega token
 
     // ── Mostrar/ocultar senha ────────────────────────────────
+    const SVG_EYE     = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+    const SVG_EYE_OFF = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A11 11 0 0 1 12 5c7 0 10 7 10 7a13 13 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13 13 0 0 0 2 12s3 7 10 7a9 9 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
+
     document.querySelector('.pwd-toggle')?.addEventListener('click', function () {
         const show = senha.type === 'password';
         senha.type = show ? 'text' : 'password';
-        this.querySelector('i').className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+        this.innerHTML = show ? SVG_EYE_OFF : SVG_EYE;
         this.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha');
         senha.focus();
     });
@@ -31,18 +34,13 @@
     function mostrarErro(msg) {
         erro.querySelector('span').textContent = msg;
         erro.classList.remove('d-none');
-        box.classList.remove('login-shake');
-        void box.offsetWidth;
-        box.classList.add('login-shake');
     }
     function limparErro() { erro.classList.add('d-none'); }
     form.addEventListener('input', limparErro);
 
     function carregando(on) {
         btn.disabled = on;
-        btn.classList.toggle('is-loading', on);
-        btn.querySelector('.spinner-border').classList.toggle('d-none', !on);
-        btn.querySelector('.login-submit-label').textContent = on ? 'Entrando…' : 'Entrar';
+        label.textContent = on ? 'Entrando…' : 'Entrar';
     }
 
     // ── Submit ───────────────────────────────────────────────
@@ -62,7 +60,7 @@
         try {
             const result = await api.post('auth', 'login', { email, senha: pass });
             if (result.status === 'success') {
-                btn.querySelector('.login-submit-label').textContent = 'Tudo certo!';
+                label.textContent = 'Tudo certo!';
                 window.location.href = result.redirect;
                 return;
             }

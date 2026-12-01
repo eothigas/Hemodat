@@ -8,115 +8,104 @@ if (!empty($_SESSION['usuario_logado'])) {
 }
 
 $titulo     = 'HEMODAT - Login';
-$body_class = 'login-page';
+$body_class = 'auth-page';
 require_once __DIR__ . '/includes/other/header.php';
 ?>
 
-<main class="login-shell">
+<div class="login-shell">
 
-    <!-- ── Painel da marca ─────────────────────────────────────── -->
-    <section class="login-hero" aria-hidden="true">
-        <div class="login-hero-glow"></div>
-        <div class="login-hero-grid"></div>
+    <!-- ── Painel esquerdo ─────────────────────────────────── -->
+    <aside class="login-aside">
+        <div class="login-aside-bg"></div>
+        <div class="login-aside-content">
+            <?= logo_horizontal(28) ?>
 
-        <div class="login-hero-top">
-            <?= svg_logo('logo-white.svg', 'login-hero-logo', '') ?>
-        </div>
-
-        <div class="login-hero-center">
-            <?= svg_logo('mark.svg', 'login-mark', '', true) ?>
-
-            <h2 class="login-hero-title">Cada bolsa conta.</h2>
-            <p class="login-hero-sub">
-                Controle de estoque de sangue com rastreio de validade,
-                alertas automáticos e relatórios em um só lugar.
-            </p>
-
-            <ul class="login-hero-features">
-                <li><i class="bi bi-activity"></i><span>Estoque em tempo real</span></li>
-                <li><i class="bi bi-hourglass-split"></i><span>Alertas de validade</span></li>
-                <li><i class="bi bi-file-earmark-bar-graph"></i><span>Relatórios em PDF</span></li>
-                <li><i class="bi bi-shield-lock"></i><span>Acesso por perfil</span></li>
-            </ul>
-        </div>
-
-        <div class="login-hero-foot">
-            © <?= date('Y') ?> HEMODAT · Gestão de estoque de sangue
-        </div>
-    </section>
-
-    <!-- ── Painel do formulário ────────────────────────────────── -->
-    <section class="login-panel">
-
-        <button type="button" id="btn-tema" class="login-theme-btn" title="Modo escuro" aria-label="Alternar tema">
-            <i class="bi bi-moon"></i>
-        </button>
-
-        <div class="login-box">
-
-            <div class="login-box-logo">
-                <?= svg_logo('logo.svg', 'login-logo-mobile') ?>
+            <div class="login-hero">
+                <span class="lh-tag"><?= icon('droplet', ['size' => 11]) ?> HEMODAT</span>
+                <div>
+                    <div style="color:#fff; font-size:13px; margin-bottom:4px;">
+                        Gestão de estoque de sangue
+                    </div>
+                    <div class="lh-note">
+                        Controle preciso de entradas, saídas e validade de bolsas — decisões
+                        em segundos, com alertas automáticos de vencimento e estoque crítico.
+                    </div>
+                </div>
             </div>
 
-            <header class="login-box-header">
-                <span class="login-eyebrow"><span class="login-eyebrow-dot"></span>Sistema restrito</span>
-                <h1>Bem-vindo de volta</h1>
-                <p>Entre com suas credenciais para acessar o painel.</p>
-            </header>
+            <div class="login-aside-quote">
+                <p>"Onde cada bolsa de sangue importa, organização e velocidade salvam vidas."</p>
+                <cite>— Equipe técnica · HEMODAT</cite>
+            </div>
 
-            <div id="login-erro" class="login-alert d-none" role="alert">
-                <i class="bi bi-exclamation-circle-fill"></i>
+            <div class="login-trust">
+                <span class="lt-item"><?= icon('shield-check', ['size' => 14]) ?> Acesso controlado</span>
+                <span class="lt-item"><?= icon('shield-check', ['size' => 14]) ?> Dados criptografados</span>
+            </div>
+        </div>
+    </aside>
+
+    <!-- ── Painel direito - formulário ─────────────────────── -->
+    <main class="login-main">
+        <div class="login-card">
+            <div class="row between">
+                <span class="badge badge-brand"><span class="dot"></span>Sistema seguro</span>
+                <button type="button" id="btn-tema" class="tb-icon-btn" title="Modo escuro" aria-label="Alternar tema"><?= icon('moon', ['size' => 17]) ?></button>
+            </div>
+
+            <div class="login-head">
+                <h1>Bem-vindo de volta</h1>
+                <p>Acesse o painel HEMODAT com suas credenciais.</p>
+            </div>
+
+            <div id="login-erro" class="alert alert-brand d-none" role="alert" style="font-size:13px;">
+                <?= icon('alert', ['size' => 16]) ?>
                 <span></span>
             </div>
 
-            <form id="login" class="login-form" method="post" novalidate
-                  action="<?= BASE_URL ?>/includes/actions/auth.php?action=login">
-
-                <div class="login-field">
-                    <label for="email">E-mail</label>
-                    <div class="input-icon">
-                        <i class="bi bi-envelope"></i>
-                        <input type="email" id="email" name="email"
-                               class="form-control form-control-lg"
-                               placeholder="seu@email.com"
+            <form id="login" action="<?= BASE_URL ?>/includes/actions/auth.php?action=login" method="post" class="col" novalidate>
+                <label class="field" for="email">
+                    <span class="field-lbl">E-mail</span>
+                    <span class="input-wrap">
+                        <span class="input-ic"><?= icon('mail', ['size' => 16]) ?></span>
+                        <input type="email" id="email" name="email" placeholder="seu@email.com"
                                autocomplete="username" autofocus required>
-                    </div>
-                </div>
+                    </span>
+                </label>
 
-                <div class="login-field">
-                    <div class="d-flex justify-content-between align-items-baseline">
-                        <label for="senha">Senha</label>
-                        <a href="<?= BASE_URL ?>/forgot_password" class="forgot-link mt-0">Esqueci minha senha</a>
-                    </div>
-                    <div class="input-icon input-icon--password">
-                        <i class="bi bi-lock"></i>
-                        <input type="password" id="senha" name="senha"
-                               class="form-control form-control-lg"
-                               placeholder="••••••••••"
+                <label class="field" for="senha">
+                    <span class="field-lbl">Senha</span>
+                    <span class="input-wrap">
+                        <span class="input-ic"><?= icon('lock', ['size' => 16]) ?></span>
+                        <input type="password" id="senha" name="senha" placeholder="Digite sua senha"
                                autocomplete="current-password" required>
-                        <button type="button" class="pwd-toggle" aria-label="Mostrar senha" aria-controls="senha">
-                            <i class="bi bi-eye"></i>
+                        <button type="button" class="input-ic right pwd-toggle" aria-label="Mostrar senha" aria-controls="senha">
+                            <?= icon('eye', ['size' => 16]) ?>
                         </button>
-                    </div>
-                    <small id="caps-aviso" class="login-caps d-none">
-                        <i class="bi bi-capslock-fill"></i> Caps Lock ativado
-                    </small>
+                    </span>
+                    <span id="caps-aviso" class="small d-none" style="color:var(--amber-700); margin-top:4px;">Caps Lock ativado</span>
+                </label>
+
+                <div class="row between" style="margin-top:-4px;">
+                    <span></span>
+                    <a href="<?= BASE_URL ?>/forgot_password" style="color:var(--brand); font-size:13px; font-weight:500;">
+                        Esqueci minha senha
+                    </a>
                 </div>
 
-                <button type="submit" id="logar" class="btn btn-primary btn-lg w-100 login-submit">
+                <button type="submit" id="logar" class="btn btn-primary btn-lg btn-block">
                     <span class="login-submit-label">Entrar</span>
-                    <i class="bi bi-arrow-right login-submit-icon"></i>
-                    <span class="spinner-border spinner-border-sm d-none" aria-hidden="true"></span>
+                    <?= icon('chevron-right', ['size' => 16]) ?>
                 </button>
             </form>
 
-            <p class="login-note">
-                <i class="bi bi-info-circle"></i>
+            <p class="small muted" style="margin-top:16px; text-align:center;">
                 Contas são criadas pelo administrador do sistema.
             </p>
         </div>
-    </section>
-</main>
+    </main>
+
+</div>
 
 <script src="<?= BASE_URL ?>/assets/js/custom/login.js"></script>
 </body>

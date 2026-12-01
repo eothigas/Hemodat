@@ -2,11 +2,12 @@
 
 let paginaAtual = 1;
 
-const BADGES = {
-    'Entrada':  '<span class="badge badge-op badge-op--entrada"><i class="bi bi-arrow-down"></i> Entrada</span>',
-    'Saída':    '<span class="badge badge-op badge-op--saida"><i class="bi bi-arrow-up"></i> Saída</span>',
-    'Descarte': '<span class="badge badge-op badge-op--descarte"><i class="bi bi-trash3"></i> Descarte</span>',
-};
+function badgeOperacao(op) {
+    if (op === 'Entrada')  return '<span class="badge badge-green"><span class="dot"></span>Entrada</span>';
+    if (op === 'Saída')    return '<span class="badge badge-blue"><span class="dot"></span>Saída</span>';
+    if (op === 'Descarte') return '<span class="badge badge-gray"><span class="dot"></span>Descarte</span>';
+    return `<span class="badge badge-gray">${escHtml(op)}</span>`;
+}
 
 async function carregar(page) {
     const tbody = document.getElementById('historico-body');
@@ -14,8 +15,7 @@ async function carregar(page) {
     const prev  = document.getElementById('pag-prev');
     const next  = document.getElementById('pag-next');
 
-    tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-4">
-        <div class="spinner-border spinner-border-sm text-danger me-2" role="status"></div>Carregando…</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" class="text-center small muted" style="padding:20px;">Carregando…</td></tr>`;
 
     const params = { action: 'historico', page };
     const tipo   = document.getElementById('f-tipo').value;
@@ -27,8 +27,7 @@ async function carregar(page) {
         const data = await api.get('bolsas', params);
 
         if (!data.rows || data.rows.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted py-4">
-                <i class="bi bi-inbox fs-3 d-block mb-2"></i>Nenhuma movimentação encontrada.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="5" class="text-center small muted" style="padding:20px;">Nenhuma movimentação encontrada.</td></tr>`;
             info.textContent = '';
             prev.disabled = next.disabled = true;
             return;
@@ -36,11 +35,11 @@ async function carregar(page) {
 
         tbody.innerHTML = data.rows.map(r => `
             <tr>
-                <td>${BADGES[r.operacao] ?? escHtml(r.operacao)}</td>
-                <td><strong>${escHtml(r.tipo_sanguineo)}</strong></td>
-                <td>${fmtLitros(r.quantidade)}</td>
-                <td>${fmtDataBR(r.data_evento)}</td>
-                <td class="text-muted small">${escHtml(r.responsavel ?? '-')}</td>
+                <td>${badgeOperacao(r.operacao)}</td>
+                <td><span class="bt">${escHtml(r.tipo_sanguineo)}</span></td>
+                <td class="num tnum">${fmtLitros(r.quantidade)}</td>
+                <td class="num tnum small">${fmtDataBR(r.data_evento)}</td>
+                <td class="small muted">${escHtml(r.responsavel ?? '-')}</td>
             </tr>`).join('');
 
         paginaAtual = data.page;
@@ -51,8 +50,7 @@ async function carregar(page) {
         next.disabled = data.page >= data.pages;
 
     } catch (e) {
-        tbody.innerHTML = `<tr><td colspan="5" class="text-center text-danger py-4">
-            <i class="bi bi-exclamation-triangle me-1"></i>Erro ao carregar histórico.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5" class="text-center small" style="padding:20px; color:var(--brand);">Erro ao carregar histórico.</td></tr>`;
         console.error(e);
     }
 }

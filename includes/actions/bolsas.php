@@ -29,6 +29,8 @@ switch ($action) {
     case 'historico':          action_historico();          break;
     case 'estoque_min_get':    action_estoque_min_get();    break;
     case 'relatorio':          action_relatorio();          break;
+    case 'serie_diaria':       action_serie_diaria();       break;
+    case 'movimentacoes_hoje': action_movimentacoes_hoje(); break;
     default:
         json_out(['status' => 'error', 'message' => 'Ação inválida.'], 400);
 }
@@ -493,4 +495,50 @@ function action_relatorio(): void {
         'movimentos' => $movimentos,
         'validade'   => $validade,
     ]);
+}
+
+/**
+ * Série diária de entradas x saídas dos últimos N dias (dashboard).
+ * GET params: days (default 14, máx 90)
+ */
+function action_serie_diaria(): void {
+    $pdo  = db_connect();
+    $days = min(90, max(1, (int) ($_GET['days'] ?? 14)));
+
+    $st = $pdo->prepare(
+        "SELECT DATE(criado_em) AS dia, SUM(quantidade) AS total
+         FROM entradas_log
+         WHERE criado_em >= CURDATE() - INTERVAL :dias DAY
+         GROUP BY DATE(criado_em)"
+    );
+    $st->execute([':dias' => $days - 1]);
+    $entradas = array_map('floatval', $st->fetchAll(PDO::FETCH_KEY_PAIR));
+
+    $st = $pdo->prepare(
+        "SELECT data_saida AS dia, SUM(quantidade) AS total
+         FROM saida_bolsas_sangue
+         WHERE data_saida >= CURDATE() - INTERVAL :dias DAY
+         GROUP BY data_saida"
+    );
+    $st->execute([':dias' => $days - 1]);
+    $saidas = array_map('floatval', $st->fetchAll(PDO::FETCH_KEY_PAIR));
+
+    $serie = [];
+    for ($i = $days - 1; $i >= 0; $i--) {
+        $dia = date('Y-m-d', strtotime("-$i day"));
+        $serie[] = [
+            'label'    => date('d/m', strtotime($dia)),
+            'entradas' => round($entradas[$dia] ?? 0, 2),
+            'saidas'   => round($saidas[$dia] ?? 0, 2),
+        ];
+    }
+    json_out($serie);
+}
+
+/** Contagem de movimentações (entradas + saídas) de hoje. */
+function action_movimentacoes_hoje(): void {
+    $pdo = db_connect();
+    $ent = (int) $pdo->query("SELECT COUNT(*) FROM entradas_log WHERE DATE(criado_em) = CURDATE()")->fetchColumn();
+    $sai = (int) $pdo->query("SELECT COUNT(*) FROM saida_bolsas_sangue WHERE data_saida = CURDATE()")->fetchColumn();
+    json_out(['entradas' => $ent, 'saidas' => $sai, 'total' => $ent + $sai]);
 }

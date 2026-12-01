@@ -7,18 +7,18 @@ async function carregarUltimas() {
         const rows = (data.rows ?? []).slice(0, 8);
 
         if (rows.length === 0) {
-            wrap.innerHTML = '<p class="text-muted small mb-0">Nenhuma saída registrada.</p>';
+            wrap.innerHTML = '<p class="small muted">Nenhuma saída registrada.</p>';
             return;
         }
 
         wrap.innerHTML = '<ul class="estoque-list">' + rows.map(r => `<li>
                 <span class="estoque-tipo">${escHtml(r.tipo_sanguineo)}</span>
                 <span class="estoque-litros">${fmtLitros(r.quantidade)}</span>
-                ${r.operacao === 'Descarte' ? '<span class="badge bg-secondary-subtle text-secondary-emphasis">descarte</span>' : ''}
-                <span style="font-size:11.5px;color:var(--hemo-text-3);margin-left:auto;">${fmtDataBR(r.data_evento)}</span>
+                ${r.operacao === 'Descarte' ? '<span class="badge badge-gray">descarte</span>' : ''}
+                <span style="font-size:11.5px;color:var(--text-3);margin-left:auto;">${fmtDataBR(r.data_evento)}</span>
             </li>`).join('') + '</ul>';
     } catch {
-        wrap.innerHTML = '<p class="text-muted small mb-0">Erro ao carregar saídas.</p>';
+        wrap.innerHTML = '<p class="small muted">Erro ao carregar saídas.</p>';
     }
 }
 

@@ -3,6 +3,12 @@
  * config.php - Configuração central da aplicação Hemodat.
  */
 
+// Fixa timezone da aplicação independente do php.ini do host (produção/local
+// podem divergir, ex: servidor em UTC/Europa vs operação no Brasil) — evita
+// que date()/DateTime "hoje" fique horas à frente do horário real e rejeite
+// datas válidas (ex: saída de bolsa "hoje" perto da meia-noite).
+date_default_timezone_set('America/Sao_Paulo');
+
 // ─── URLs / ambiente ─────────────────────────────────────────────────────────
 define('BASE_URL_LOCAL',  'http://localhost/_Pessoal/Hemodat');
 define('BASE_URL_ONLINE', 'https://hemodatgp.com');
