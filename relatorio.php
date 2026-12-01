@@ -4,7 +4,6 @@ require_auth();
 
 $titulo        = 'HEMODAT - Relatórios';
 $body_class    = 'dashboard-page';
-$requer_sessao = true;
 $head_extras   = ['<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>'];
 require_once __DIR__ . '/includes/other/header.php';
 
@@ -45,7 +44,7 @@ require_once __DIR__ . '/includes/other/sidebar.php';
                 </button>
             </div>
             <div class="col-sm-1 d-flex justify-content-end">
-                <button type="button" id="export" class="btn btn-primary btn-sm px-3">
+                <button type="button" id="export" class="btn btn-primary btn-sm px-3 text-nowrap" title="Exportar PDF" aria-label="Exportar PDF">
                     <i class="bi bi-file-earmark-pdf"></i>
                 </button>
             </div>
@@ -71,9 +70,10 @@ require_once __DIR__ . '/includes/other/sidebar.php';
 </div><!-- /app-main -->
 </div><!-- /app-shell -->
 
-<script src="<?= BASE_URL ?>/assets/js/padrao/toast.js"></script>
-<script src="<?= BASE_URL ?>/assets/js/padrao/logout.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="<?= BASE_URL ?>/assets/js/padrao/app.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" defer></script>
+<script src="<?= BASE_URL ?>/assets/js/custom/relatorio_pdf.js" defer></script>
 <script src="<?= BASE_URL ?>/assets/js/custom/relatorio.js"></script>
 </body>
 </html>
