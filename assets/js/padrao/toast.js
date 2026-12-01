@@ -22,7 +22,10 @@
         toast.className = `hd-toast hd-toast-${type}`;
 
         const icon = { success: '✓', error: '✕', info: 'ℹ' }[type] || 'ℹ';
-        toast.innerHTML = `<span class="hd-toast-icon">${icon}</span><span class="hd-toast-msg">${message}</span>`;
+        const ic = document.createElement('span'); ic.className = 'hd-toast-icon'; ic.textContent = icon;
+        const msg = document.createElement('span'); msg.className = 'hd-toast-msg'; msg.textContent = message ?? '';
+        toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+        toast.append(ic, msg);
 
         container.appendChild(toast);
 

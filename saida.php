@@ -4,7 +4,6 @@ require_auth();
 
 $titulo        = 'HEMODAT - Saída de Bolsas';
 $body_class    = 'dashboard-page';
-$requer_sessao = true;
 require_once __DIR__ . '/includes/other/header.php';
 
 $active        = 'saida';
@@ -19,7 +18,7 @@ require_once __DIR__ . '/includes/other/sidebar.php';
         <!-- ── Formulário ───────────────────────────────────── -->
         <div class="content-card" style="flex:1.2;">
             <div class="content-card-title">
-                <i class="bi bi-arrow-up-circle-fill" style="color:var(--hemo-red);"></i>
+                <i class="bi bi-arrow-up-circle-fill" style="color:var(--hemo-red-fg);"></i>
                 Dados da saída
             </div>
 
@@ -29,19 +28,19 @@ require_once __DIR__ . '/includes/other/sidebar.php';
 
                 <!-- Tipo sanguíneo - blood chips -->
                 <div class="form-section-label">Tipo sanguíneo</div>
-                <div class="blood-chips mb-4">
+                <div class="blood-chips mb-4" role="group" aria-label="Tipo sanguíneo">
                     <?php foreach (TIPOS_VALIDOS as $t): ?>
                     <button type="button" class="blood-chip" data-tipo="<?= $t ?>"><?= $t ?></button>
                     <?php endforeach; ?>
                 </div>
-                <input type="hidden" name="tipo" id="tipo-hidden" required>
+                <input type="hidden" name="tipo" id="tipo-hidden">
 
                 <div class="row g-3">
                     <div class="col-sm-6">
-                        <label class="form-label text-muted small">Quantidade (litros)</label>
+                        <label class="form-label text-muted small" for="f-litros">Quantidade (litros)</label>
                         <div class="input-icon">
                             <i class="bi bi-eyedropper"></i>
-                            <input type="number" name="litros"
+                            <input type="number" id="f-litros" name="litros"
                                    class="form-control"
                                    placeholder="Ex: 0.45"
                                    min="0.01" step="0.01"
@@ -49,10 +48,10 @@ require_once __DIR__ . '/includes/other/sidebar.php';
                         </div>
                     </div>
                     <div class="col-sm-6">
-                        <label class="form-label text-muted small">Data de Saída</label>
+                        <label class="form-label text-muted small" for="f-saida">Data de Saída</label>
                         <div class="input-icon">
                             <i class="bi bi-calendar"></i>
-                            <input type="text" inputmode="numeric" name="saida"
+                            <input type="text" inputmode="numeric" id="f-saida" name="saida" data-default-hoje
                                    class="form-control"
                                    placeholder="DD/MM/AAAA"
                                    maxlength="10"
@@ -88,9 +87,9 @@ require_once __DIR__ . '/includes/other/sidebar.php';
 </div><!-- /app-main -->
 </div><!-- /app-shell -->
 
-<script src="<?= BASE_URL ?>/assets/js/padrao/toast.js"></script>
 <script src="<?= BASE_URL ?>/assets/js/padrao/main.js"></script>
-<script src="<?= BASE_URL ?>/assets/js/padrao/logout.js"></script>
+<script src="<?= BASE_URL ?>/assets/js/padrao/app.js"></script>
+<script src="<?= BASE_URL ?>/assets/js/custom/_movimentacao.js"></script>
 <script src="<?= BASE_URL ?>/assets/js/custom/saida.js"></script>
 </body>
 </html>

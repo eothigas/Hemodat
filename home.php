@@ -4,7 +4,6 @@ require_auth();
 
 $titulo        = 'HEMODAT - Dashboard';
 $body_class    = 'dashboard-page';
-$requer_sessao = true;
 $head_extras   = ['<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>'];
 require_once __DIR__ . '/includes/other/header.php';
 
@@ -31,7 +30,7 @@ require_once __DIR__ . '/includes/other/sidebar.php';
     <div class="dash-row">
 
         <!-- Alertas vencimento / estoque crítico -->
-        <div class="content-card" style="flex:1; min-width:0;">
+        <div class="content-card" id="alertas" style="flex:1; min-width:0;">
             <div class="content-card-title">
                 <i class="bi bi-exclamation-triangle-fill" style="color:var(--hemo-warning);"></i>
                 Alertas
@@ -50,7 +49,10 @@ require_once __DIR__ . '/includes/other/sidebar.php';
                 Estoque por tipo sanguíneo
             </div>
             <div style="position:relative; height:220px;">
-                <canvas id="graficoEstoque"></canvas>
+                <canvas id="graficoEstoque" role="img" aria-label="Gráfico de estoque por tipo sanguíneo"></canvas>
+                <p id="grafico-vazio" class="text-center text-muted py-5 d-none mb-0">
+                    <i class="bi bi-inbox fs-3 d-block mb-2"></i>Sem estoque disponível.
+                </p>
             </div>
         </div>
 
@@ -59,7 +61,7 @@ require_once __DIR__ . '/includes/other/sidebar.php';
     <!-- ── Ações rápidas ────────────────────────────────────── -->
     <div class="content-card">
         <div class="content-card-title">
-            <i class="bi bi-lightning-fill" style="color:var(--hemo-red);"></i>
+            <i class="bi bi-lightning-fill" style="color:var(--hemo-red-fg);"></i>
             Ações rápidas
         </div>
         <div class="quick-actions">
@@ -86,8 +88,7 @@ require_once __DIR__ . '/includes/other/sidebar.php';
 </div><!-- /app-main -->
 </div><!-- /app-shell -->
 
-<script src="<?= BASE_URL ?>/assets/js/padrao/toast.js"></script>
-<script src="<?= BASE_URL ?>/assets/js/padrao/logout.js"></script>
+<script src="<?= BASE_URL ?>/assets/js/padrao/app.js"></script>
 <script src="<?= BASE_URL ?>/assets/js/custom/home.js"></script>
 </body>
 </html>

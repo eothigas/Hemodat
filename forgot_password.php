@@ -125,7 +125,6 @@ require_once __DIR__ . '/includes/other/header.php';
     </div>
 </div>
 
-<script src="<?= BASE_URL ?>/assets/js/padrao/toast.js"></script>
 <script src="<?= BASE_URL ?>/assets/js/custom/recuperar_senha.js"></script>
 </body>
 </html>

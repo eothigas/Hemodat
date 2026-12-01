@@ -1,6 +1,6 @@
 <?php
 /**
- * sidebar.php - Sidebar fixa HEMODAT v2
+ * sidebar.php - Sidebar fixa + topbar HEMODAT v2
  * Vars esperadas (defina antes de incluir):
  *   $active        string  'home'|'entrada'|'saida'|'relatorio'|'historico'|'admin'
  *   $page_title    string  Título exibido na topbar
@@ -10,150 +10,132 @@ $active         = $active         ?? 'home';
 $page_title     = $page_title     ?? 'HEMODAT';
 $page_subtitle  = $page_subtitle  ?? '';
 $B              = BASE_URL;
-$nome           = htmlspecialchars($_SESSION['usuario_nome'] ?? 'Usuário');
+$nome_raw       = trim($_SESSION['usuario_nome'] ?? 'Usuário');
+$nome           = htmlspecialchars($nome_raw);
 $role           = $_SESSION['usuario_role'] ?? 'operador';
 
 // Iniciais do usuário para o avatar
-$partes  = explode(' ', trim($nome));
-$iniciais = strtoupper(substr($partes[0], 0, 1) . (isset($partes[1]) ? substr($partes[1], 0, 1) : ''));
+$partes   = preg_split('/\s+/', $nome_raw);
+$iniciais = mb_strtoupper(mb_substr($partes[0], 0, 1) . (isset($partes[1]) ? mb_substr($partes[1], 0, 1) : ''));
 
-// Contagem de bolsas vencendo (sidebar alert)
+// Contagem de alertas de validade (sidebar + sino)
 $vencendo_count = 0;
+$vencidas_count = 0;
 try {
-    $pdo_sb   = db_connect();
-    $stmt_sb  = $pdo_sb->prepare(
-        "SELECT COUNT(*) FROM bolsas_sangue
-         WHERE quantidade > 0
-           AND data_validade BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL :dias DAY)"
-    );
-    $stmt_sb->execute([':dias' => DIAS_ALERTA_VENCIMENTO]);
-    $vencendo_count = (int) $stmt_sb->fetchColumn();
+    $row = db_connect()->query(
+        "SELECT
+            SUM(data_validade BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL " . (int) DIAS_ALERTA_VENCIMENTO . " DAY)) AS vencendo,
+            SUM(data_validade < CURDATE()) AS vencidas
+         FROM bolsas_sangue WHERE quantidade > 0"
+    )->fetch();
+    $vencendo_count = (int) ($row['vencendo'] ?? 0);
+    $vencidas_count = (int) ($row['vencidas'] ?? 0);
 } catch (Exception $ignored) {}
+$alertas_count = $vencendo_count + $vencidas_count;
+
+$itens = [
+    ['home',      'Dashboard',  'bi-grid-1x2'],
+    ['entrada',   'Entrada',    'bi-arrow-down-circle'],
+    ['saida',     'Saída',      'bi-arrow-up-circle'],
+    ['relatorio', 'Relatórios', 'bi-bar-chart-line'],
+    ['historico', 'Histórico',  'bi-clock-history'],
+];
 ?>
 
 <!-- ── Sidebar ─────────────────────────────────────────────── -->
-<aside class="app-sidebar">
+<aside class="app-sidebar" id="app-sidebar">
 
     <!-- Logo -->
-    <a class="sidebar-logo" href="<?= $B ?>/home.php">
-        <img src="<?= $B ?>/imagens/logo/logo.png" height="28" alt="HEMODAT"
-             onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
-        <!-- Fallback text logo -->
-        <span style="display:none; align-items:center; gap:8px;">
-            <svg width="22" height="22" viewBox="0 0 26 28" fill="none">
-                <rect x="0"    y="20" width="3.5" height="8"  rx="1.2" fill="#DC2626" opacity="0.6"/>
-                <rect x="4.5"  y="13" width="3.5" height="15" rx="1.2" fill="#DC2626" opacity="0.75"/>
-                <rect x="9"    y="6"  width="3.5" height="22" rx="1.2" fill="#DC2626" opacity="0.88"/>
-                <rect x="13.5" y="2"  width="3.5" height="26" rx="1.2" fill="#DC2626"/>
-                <rect x="18"   y="7"  width="3.5" height="21" rx="1.2" fill="#DC2626" opacity="0.85"/>
-                <rect x="22.5" y="14" width="3.5" height="14" rx="1.2" fill="#DC2626" opacity="0.65"/>
-            </svg>
-            <span class="sidebar-logo-text">HEMODAT</span>
-        </span>
+    <a class="sidebar-logo" href="<?= $B ?>/home">
+        <?= svg_logo('logo.svg', 'sidebar-logo-svg') ?>
     </a>
 
     <!-- Nav -->
-    <nav class="sidebar-nav">
+    <nav class="sidebar-nav" aria-label="Menu principal">
         <div class="sidebar-section">Operação</div>
 
-        <a href="<?= $B ?>/home"
-           class="sidebar-item <?= $active === 'home' ? 'active' : '' ?>">
-            <i class="bi bi-grid-1x2"></i>
-            Dashboard
+        <?php foreach ($itens as [$slug, $label, $icon]): ?>
+        <a href="<?= $B ?>/<?= $slug ?>"
+           class="sidebar-item <?= $active === $slug ? 'active' : '' ?>"
+           <?= $active === $slug ? 'aria-current="page"' : '' ?>>
+            <i class="bi <?= $icon ?>"></i>
+            <?= $label ?>
         </a>
+        <?php endforeach; ?>
 
-        <a href="<?= $B ?>/entrada"
-           class="sidebar-item <?= $active === 'entrada' ? 'active' : '' ?>">
-            <i class="bi bi-arrow-down-circle"></i>
-            Entrada
-        </a>
-
-        <a href="<?= $B ?>/saida"
-           class="sidebar-item <?= $active === 'saida' ? 'active' : '' ?>">
-            <i class="bi bi-arrow-up-circle"></i>
-            Saída
-        </a>
-
-        <a href="<?= $B ?>/relatorio"
-           class="sidebar-item <?= $active === 'relatorio' ? 'active' : '' ?>">
-            <i class="bi bi-bar-chart-line"></i>
-            Relatórios
-        </a>
-
-        <a href="<?= $B ?>/historico"
-           class="sidebar-item <?= $active === 'historico' ? 'active' : '' ?>">
-            <i class="bi bi-clock-history"></i>
-            Histórico
-        </a>
-
+        <?php if ($role === 'admin'): ?>
         <div class="sidebar-section">Sistema</div>
-
         <a href="<?= $B ?>/admin"
-           class="sidebar-item <?= $active === 'admin' ? 'active' : '' ?>">
+           class="sidebar-item <?= $active === 'admin' ? 'active' : '' ?>"
+           <?= $active === 'admin' ? 'aria-current="page"' : '' ?>>
             <i class="bi bi-gear"></i>
             Configurações
-            <?php if ($role !== 'admin'): ?>
-                <i class="bi bi-lock ms-auto" style="font-size:11px; opacity:.5;"></i>
-            <?php endif; ?>
         </a>
-
+        <?php endif; ?>
     </nav>
 
-    <!-- Alerta vencimento -->
-    <?php if ($vencendo_count > 0): ?>
-    <div class="sidebar-alert">
+    <!-- Alerta validade -->
+    <?php if ($vencidas_count > 0): ?>
+    <a class="sidebar-alert sidebar-alert--danger" href="<?= $B ?>/home#alertas">
+        <div class="sidebar-alert-title">
+            <i class="bi bi-x-octagon-fill"></i>
+            <?= $vencidas_count ?> bolsa<?= $vencidas_count > 1 ? 's' : '' ?> vencida<?= $vencidas_count > 1 ? 's' : '' ?>
+        </div>
+        <div class="sidebar-alert-sub">Descarte pendente</div>
+    </a>
+    <?php elseif ($vencendo_count > 0): ?>
+    <a class="sidebar-alert" href="<?= $B ?>/home#alertas">
         <div class="sidebar-alert-title">
             <i class="bi bi-exclamation-triangle-fill"></i>
             <?= $vencendo_count ?> bolsa<?= $vencendo_count > 1 ? 's' : '' ?> próxima<?= $vencendo_count > 1 ? 's' : '' ?> do vencimento
         </div>
-        <div class="sidebar-alert-sub">Revisar antes de <?= DIAS_ALERTA_VENCIMENTO * 24 ?>h</div>
-    </div>
+        <div class="sidebar-alert-sub">Nos próximos <?= DIAS_ALERTA_VENCIMENTO ?> dias</div>
+    </a>
     <?php endif; ?>
 
     <!-- Usuário -->
     <div class="sidebar-user">
-        <div class="sidebar-user-avatar"><?= $iniciais ?></div>
+        <div class="sidebar-user-avatar"><?= htmlspecialchars($iniciais) ?></div>
         <div style="min-width:0;">
             <div class="sidebar-user-name"><?= $nome ?></div>
             <div class="sidebar-user-role"><?= ucfirst($role) ?></div>
         </div>
-        <button id="logout" class="sidebar-user-logout" title="Sair">
+        <button type="button" id="logout" class="sidebar-user-logout" title="Sair" aria-label="Sair">
             <i class="bi bi-box-arrow-right"></i>
         </button>
     </div>
 
 </aside>
+<div class="sidebar-backdrop" id="sidebar-backdrop"></div>
 
 <!-- ── Main area ───────────────────────────────────────────── -->
 <div class="app-main">
 
     <!-- Topbar -->
     <header class="app-topbar">
+        <button type="button" class="topbar-icon-btn topbar-menu-btn" id="btn-menu"
+                aria-label="Abrir menu" aria-controls="app-sidebar" aria-expanded="false">
+            <i class="bi bi-list"></i>
+        </button>
+
         <div class="topbar-title">
-            <h2><?= htmlspecialchars($page_title) ?></h2>
+            <h1><?= htmlspecialchars($page_title) ?></h1>
             <?php if ($page_subtitle): ?>
                 <p><?= htmlspecialchars($page_subtitle) ?></p>
             <?php endif; ?>
         </div>
 
-        <!-- Search -->
-        <div class="topbar-search">
-            <div class="topbar-search-wrap">
-                <i class="bi bi-search topbar-search-icon"></i>
-                <input type="text" class="topbar-search-input"
-                       placeholder="Buscar bolsas, doadores, lotes…"
-                       readonly>
-                <span class="topbar-search-kbd">⌘K</span>
-            </div>
-        </div>
-
         <!-- Ícones -->
         <div class="topbar-actions">
-            <button id="btn-tema" class="topbar-icon-btn" title="Modo escuro"><i class="bi bi-moon"></i></button>
-            <button class="topbar-icon-btn topbar-notif-badge" title="Alertas">
-                <i class="bi bi-bell"></i>
+            <button type="button" id="btn-tema" class="topbar-icon-btn" title="Modo escuro" aria-label="Alternar tema">
+                <i class="bi bi-moon"></i>
             </button>
-            <button class="topbar-icon-btn" title="Ajuda"><i class="bi bi-question-circle"></i></button>
+            <a href="<?= $B ?>/home#alertas"
+               class="topbar-icon-btn <?= $alertas_count > 0 ? 'topbar-notif-badge' : '' ?>"
+               title="<?= $alertas_count > 0 ? $alertas_count . ' alerta(s) de validade' : 'Sem alertas' ?>"
+               aria-label="Alertas">
+                <i class="bi bi-bell"></i>
+            </a>
         </div>
     </header>
 

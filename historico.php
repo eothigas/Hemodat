@@ -4,7 +4,6 @@ require_auth();
 
 $titulo        = 'HEMODAT - Histórico';
 $body_class    = 'dashboard-page';
-$requer_sessao = true;
 require_once __DIR__ . '/includes/other/header.php';
 
 $active        = 'historico';
@@ -89,8 +88,7 @@ require_once __DIR__ . '/includes/other/sidebar.php';
 </div><!-- /app-main -->
 </div><!-- /app-shell -->
 
-<script src="<?= BASE_URL ?>/assets/js/padrao/toast.js"></script>
-<script src="<?= BASE_URL ?>/assets/js/padrao/logout.js"></script>
+<script src="<?= BASE_URL ?>/assets/js/padrao/app.js"></script>
 <script src="<?= BASE_URL ?>/assets/js/custom/historico.js"></script>
 </body>
 </html>

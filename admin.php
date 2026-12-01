@@ -9,7 +9,6 @@ if (($_SESSION['usuario_role'] ?? '') !== 'admin') {
 
 $titulo        = 'HEMODAT - Configurações';
 $body_class    = 'dashboard-page';
-$requer_sessao = true;
 require_once __DIR__ . '/includes/other/header.php';
 
 $active        = 'admin';
@@ -42,7 +41,35 @@ require_once __DIR__ . '/includes/other/sidebar.php';
 
             <!-- ── Aba Usuários ─────────────────────────────── -->
             <div class="tab-pane fade show active" id="tab-usuarios">
-                <p class="text-muted small mb-3">Altere as permissões de acesso dos usuários cadastrados.</p>
+
+                <form id="form-novo-usuario" class="row g-2 align-items-end mb-4" autocomplete="off">
+                    <div class="col-md-3">
+                        <label class="form-label text-muted small mb-1" for="nu-nome">Nome</label>
+                        <input type="text" id="nu-nome" name="nome" class="form-control form-control-sm" maxlength="50" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label text-muted small mb-1" for="nu-email">E-mail</label>
+                        <input type="email" id="nu-email" name="email" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label text-muted small mb-1" for="nu-senha">Senha inicial</label>
+                        <input type="password" id="nu-senha" name="senha" class="form-control form-control-sm"
+                               minlength="<?= SENHA_MIN ?>" autocomplete="new-password" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label text-muted small mb-1" for="nu-role">Permissão</label>
+                        <select id="nu-role" name="role" class="form-select form-select-sm">
+                            <option value="operador">Operador</option>
+                            <option value="admin">Admin</option>
+                        </select>
+                    </div>
+                    <div class="col-md-1">
+                        <button type="submit" class="btn btn-primary btn-sm w-100" title="Adicionar usuário">
+                            <i class="bi bi-person-plus"></i>
+                        </button>
+                    </div>
+                </form>
+
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
                         <thead>
@@ -50,7 +77,7 @@ require_once __DIR__ . '/includes/other/sidebar.php';
                                 <th>Nome</th>
                                 <th>E-mail</th>
                                 <th>Permissão</th>
-                                <th style="width:140px;">Ação</th>
+                                <th style="width:200px;" class="text-end">Ações</th>
                             </tr>
                         </thead>
                         <tbody id="usuarios-body">
@@ -68,7 +95,7 @@ require_once __DIR__ . '/includes/other/sidebar.php';
             <!-- ── Aba Estoque Mínimo ───────────────────────── -->
             <div class="tab-pane fade" id="tab-estoque">
                 <p class="text-muted small mb-3">
-                    Define o limite abaixo do qual um alerta é exibido no dashboard.
+                    Define o limite (em litros) abaixo do qual um alerta é exibido no dashboard. Use 0 para desativar o alerta de um tipo.
                 </p>
                 <form id="form-estoque-min">
                     <div class="row g-3" id="estoque-min-campos">
@@ -92,8 +119,7 @@ require_once __DIR__ . '/includes/other/sidebar.php';
 </div><!-- /app-main -->
 </div><!-- /app-shell -->
 
-<script src="<?= BASE_URL ?>/assets/js/padrao/toast.js"></script>
-<script src="<?= BASE_URL ?>/assets/js/padrao/logout.js"></script>
+<script src="<?= BASE_URL ?>/assets/js/padrao/app.js"></script>
 <script src="<?= BASE_URL ?>/assets/js/custom/admin.js"></script>
 </body>
 </html>

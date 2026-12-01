@@ -6,7 +6,6 @@
  *   $titulo        string   Título da aba
  *   $css_pagina    string   Path relativo ao CSS extra da página (opcional)
  *   $body_class    string   Classes adicionais no <body>
- *   $requer_sessao bool     true = injeta verificar_sessao.js
  *   $head_extras   array    Tags HTML extras no <head> (ex: ['<script src="..."></script>'])
  */
 
@@ -15,16 +14,17 @@ require_once __DIR__ . '/../functions/config.php';
 $titulo        = $titulo        ?? 'Hemodat';
 $css_pagina    = $css_pagina    ?? '';
 $body_class    = $body_class    ?? '';
-$requer_sessao = $requer_sessao ?? false;
 $head_extras   = $head_extras   ?? [];
 
 $B = BASE_URL;
 
 // ── Minificação HTML ──────────────────────────────────────────────────────────
-if (!ob_get_level()) {
+// (independe de output_buffering do php.ini; nível próprio de buffer)
+if (empty($sem_minify)) {
     ob_start(function (string $html): string {
         // Remove comentários HTML (preserva condicionais IE <!--[if...)
-        $html = preg_replace('/<!--(?!\[if\s)[\s\S]*?-->/U', '', $html);
+        // Atenção: sem flag /U — ela inverteria o lazy *? e apagaria tudo entre comentários.
+        $html = preg_replace('/<!--(?!\[if\s)[\s\S]*?-->/', '', $html);
         // Colapsa espaços redundantes entre tags
         $html = preg_replace('/>\s{2,}</s', '> <', $html);
         // Remove linhas em branco
@@ -72,7 +72,8 @@ if (!ob_get_level()) {
     <title><?= htmlspecialchars($titulo) ?></title>
 
     <!-- BASE_URL disponível globalmente nos scripts -->
-    <script>const BASE_URL = '<?= $B ?>';</script>
+    <meta name="robots" content="noindex, nofollow">
+    <script>const BASE_URL = <?= json_encode($B) ?>;</script>
 
     <!-- Anti-FOUC: aplica tema dark ANTES do primeiro frame -->
     <script>
@@ -80,11 +81,16 @@ if (!ob_get_level()) {
             var t = localStorage.getItem('hemodat_theme');
             if (!t) t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
             if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+            document.documentElement.setAttribute('data-bs-theme', t === 'dark' ? 'dark' : 'light');
         })();
     </script>
 
     <!-- Bootstrap JS (defer para não bloquear render) -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
+
+    <!-- Helpers globais: toast + api (fetch/CSRF/escape) -->
+    <script src="<?= $B ?>/assets/js/padrao/toast.js"></script>
+    <script src="<?= $B ?>/assets/js/padrao/api.js"></script>
 
     <!-- Dark mode (não-defer: precisa rodar cedo) -->
     <script src="<?= $B ?>/assets/js/padrao/darkmode.js"></script>
@@ -94,9 +100,6 @@ if (!ob_get_level()) {
 </head>
 <body class="<?= htmlspecialchars($body_class) ?>">
 
-<?php if ($requer_sessao): ?>
-    <script src="<?= $B ?>/assets/js/padrao/verificar_sessao.js"></script>
-<?php endif; ?>
 <?php if (($body_class ?? '') === 'dashboard-page'): ?>
 <div class="app-shell">
 <?php endif; ?>

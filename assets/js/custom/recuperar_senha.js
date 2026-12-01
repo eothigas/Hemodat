@@ -1,6 +1,7 @@
 // recuperar_senha.js — wizard de recuperação em página única
 
 (function () {
+    api.csrf(); // pré-carrega token
 
     // ── Estado ────────────────────────────────────────────────────────────────
     let currentStep = 1;
@@ -56,19 +57,15 @@
 
         setLoading(btn, true);
         try {
-            const res    = await fetch(BASE_URL + '/includes/actions/senha.php?action=recuperar', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: `usuario=${encodeURIComponent(usuario)}&email=${encodeURIComponent(email)}`,
-            });
-            const result = await res.json();
+            const result = await api.post('senha', 'recuperar', { usuario, email });
+            if (result.debug) console.info(result.debug);
 
             if (result.status === 'success') {
-                showToast('Código enviado! Verifique seu e-mail.', 'success');
+                showToast(result.message, 'success');
                 // Personaliza subtitle do step 2
                 const sub2 = document.getElementById('subtitle-2');
                 if (sub2) sub2.innerHTML =
-                    `Código enviado para <strong>${email}</strong>. Válido por <strong>15 minutos</strong>.`;
+                    `Se <strong>${escHtml(email)}</strong> estiver cadastrado, você receberá um código válido por <strong>15 minutos</strong>.`;
                 setTimeout(() => goToStep(2), 800);
             } else {
                 showToast(result.message, 'error');
@@ -90,18 +87,14 @@
 
         setLoading(btn, true);
         try {
-            const res    = await fetch(BASE_URL + '/includes/actions/senha.php?action=validar', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: `code=${encodeURIComponent(codigo)}`,
-            });
-            const result = await res.json();
+            const result = await api.post('senha', 'validar', { code: codigo });
 
             if (result.status === 'success') {
                 showToast('Código válido!', 'success');
                 setTimeout(() => goToStep(3), 700);
             } else {
                 showToast(result.message, 'error');
+                if (/novo código|Refaça|expirada/i.test(result.message || '')) { setTimeout(() => goToStep(1), 900); return; }
                 document.getElementById('code-input').value = '';
                 document.getElementById('code-input').focus();
             }
@@ -165,12 +158,7 @@
 
         setLoading(btn, true);
         try {
-            const res    = await fetch(BASE_URL + '/includes/actions/senha.php?action=alterar', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: `senha=${encodeURIComponent(senha)}&confirm-senha=${encodeURIComponent(confirmSenha)}`,
-            });
-            const result = await res.json();
+            const result = await api.post('senha', 'alterar', { senha, 'confirm-senha': confirmSenha });
 
             if (result.status === 'success') {
                 showToast('Senha alterada! Redirecionando…', 'success');

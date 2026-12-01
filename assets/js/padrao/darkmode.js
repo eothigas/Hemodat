@@ -17,6 +17,9 @@
         } else {
             html.removeAttribute('data-theme');
         }
+        // Bootstrap 5.3 usa data-bs-theme p/ text-muted, tabelas, badges -subtle etc.
+        html.setAttribute('data-bs-theme', theme === DARK ? DARK : LIGHT);
+        document.dispatchEvent(new CustomEvent('hemodat:theme', { detail: theme }));
         localStorage.setItem(KEY, theme);
         syncIcon(theme);
     }
