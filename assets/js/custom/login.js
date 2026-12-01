@@ -1,57 +1,77 @@
-// ── Password toggle ──────────────────────────────────────────
-document.querySelector('.pwd-toggle')?.addEventListener('click', function () {
-    const inp  = document.getElementById('senha');
-    const icon = this.querySelector('i');
-    if (inp.type === 'password') {
-        inp.type = 'text';
-        icon.className = 'bi bi-eye-slash';
-    } else {
-        inp.type = 'password';
-        icon.className = 'bi bi-eye';
-    }
-});
+// login.js - submit do login, toggle senha, Caps Lock e estados de carregamento
 
-// Busca token CSRF e armazena como Promise (evita race condition)
-const csrfReady = fetch(BASE_URL + '/includes/functions/csrf.php')
-    .then(r => r.json())
-    .then(d => d.token)
-    .catch(() => '');
+(function () {
+    const form  = document.getElementById('login');
+    const btn   = document.getElementById('logar');
+    const erro  = document.getElementById('login-erro');
+    const senha = document.getElementById('senha');
+    const caps  = document.getElementById('caps-aviso');
+    const box   = document.querySelector('.login-box');
 
-document.getElementById('login').addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const form = event.target;
+    api.csrf(); // pré-carrega token
 
-    const email = form.querySelector('[name="email"]').value.trim();
-    const senha = form.querySelector('[name="senha"]').value.trim();
+    // ── Mostrar/ocultar senha ────────────────────────────────
+    document.querySelector('.pwd-toggle')?.addEventListener('click', function () {
+        const show = senha.type === 'password';
+        senha.type = show ? 'text' : 'password';
+        this.querySelector('i').className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+        this.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha');
+        senha.focus();
+    });
 
-    if (!email || !senha) {
-        showToast('Por favor, preencha todos os campos!', 'error');
-        return;
-    }
-
-    const csrfToken = await csrfReady;
-
-    if (!csrfToken) {
-        showToast('Erro de segurança. Recarregue a página.', 'error');
-        return;
-    }
-
-    try {
-        const response = await fetch(BASE_URL + '/includes/actions/auth.php?action=login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: `email=${encodeURIComponent(email)}&senha=${encodeURIComponent(senha)}&csrf_token=${encodeURIComponent(csrfToken)}`,
-        });
-
-        const result = await response.json();
-
-        if (result.status === 'success') {
-            window.location.href = result.redirect;
-        } else {
-            showToast(result.message, 'error');
+    // ── Aviso de Caps Lock ───────────────────────────────────
+    ['keydown', 'keyup'].forEach(ev => senha.addEventListener(ev, e => {
+        if (typeof e.getModifierState === 'function') {
+            caps.classList.toggle('d-none', !e.getModifierState('CapsLock'));
         }
-    } catch (error) {
-        showToast('Erro ao processar o login. Tente novamente mais tarde.', 'error');
-        console.error(error);
+    }));
+    senha.addEventListener('blur', () => caps.classList.add('d-none'));
+
+    // ── Erro inline ──────────────────────────────────────────
+    function mostrarErro(msg) {
+        erro.querySelector('span').textContent = msg;
+        erro.classList.remove('d-none');
+        box.classList.remove('login-shake');
+        void box.offsetWidth;
+        box.classList.add('login-shake');
     }
-});
+    function limparErro() { erro.classList.add('d-none'); }
+    form.addEventListener('input', limparErro);
+
+    function carregando(on) {
+        btn.disabled = on;
+        btn.classList.toggle('is-loading', on);
+        btn.querySelector('.spinner-border').classList.toggle('d-none', !on);
+        btn.querySelector('.login-submit-label').textContent = on ? 'Entrando…' : 'Entrar';
+    }
+
+    // ── Submit ───────────────────────────────────────────────
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const email = form.email.value.trim();
+        const pass  = form.senha.value;
+
+        if (!email || !pass) {
+            mostrarErro('Informe e-mail e senha.');
+            (email ? form.senha : form.email).focus();
+            return;
+        }
+
+        limparErro();
+        carregando(true);
+        try {
+            const result = await api.post('auth', 'login', { email, senha: pass });
+            if (result.status === 'success') {
+                btn.querySelector('.login-submit-label').textContent = 'Tudo certo!';
+                window.location.href = result.redirect;
+                return;
+            }
+            mostrarErro(result.message || 'Não foi possível entrar.');
+            form.senha.select();
+        } catch (error) {
+            mostrarErro('Erro de comunicação. Tente novamente.');
+            console.error(error);
+        }
+        carregando(false);
+    });
+})();
